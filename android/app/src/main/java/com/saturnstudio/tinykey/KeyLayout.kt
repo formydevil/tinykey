@@ -64,8 +64,7 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
     init {
         fun chars(s: String, w: Double = 1.0) = s.map { Key.Char(it) to w }
         val letters = page == Page.LETTERS
-        val left = listOfNotNull(Key.Page(if (letters) Page.NUMBERS else Page.LETTERS) to 1.35,
-                                 if (globe) Key.Globe to 1.1 else null, Key.Hangul to 1.25)
+        val left = listOf(Key.Page(if (letters) Page.NUMBERS else Page.LETTERS) to 1.4, Key.Hangul to 1.3)
         val plan: List<List<Pair<Key, Double>>> = when (page) {               // widths in letter cells
             Page.LETTERS -> listOf(chars("qwertyuiop"), chars("asdfghjkl"),
                                    listOf(Key.Shift to 1.5) + chars("zxcvbnm") + (Key.Delete to 1.5))

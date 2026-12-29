@@ -20,8 +20,8 @@ android {
         applicationId = "com.saturnstudio.tinykey"
         minSdk = 28
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.1"
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 10
+        versionName = (project.findProperty("versionName") as String?) ?: "0.1.2-custom"
         ndk { abiFilters += "arm64-v8a" }          // tinyasr is built for 64-bit ARM only
         externalNativeBuild { cmake { arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON" } }
     }

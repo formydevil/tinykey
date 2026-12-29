@@ -159,10 +159,11 @@ class KeyLayoutTest {
         )
     }
 
-    @Test fun bottomRowPlacesPeriodLeftOfEnterOnAllPages() {
+    @Test fun bottomRowMergesGlobeIntoHangulAndPlacesPeriodLeftOfEnter() {
         for (page in KeyLayout.Page.entries) {
             val bottom = KeyLayout(page, 390.0, 208.0, globe = true).rows.last().map { it.key }
-            assertEquals(listOf(Key.Space, Key.Period, Key.Enter), bottom.takeLast(3))
+            assertFalse(Key.Globe in bottom)
+            assertEquals(listOf(Key.Hangul, Key.Space, Key.Period, Key.Enter), bottom.drop(1))
         }
     }
 }

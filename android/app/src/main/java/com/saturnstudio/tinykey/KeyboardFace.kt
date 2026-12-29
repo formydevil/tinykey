@@ -120,7 +120,7 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
             }
         }
         b.onCursor = { actions.moveCursor(it) }
-        b.onGlobeHeld = { actions.chooseKeyboard() }
+        b.onHangulHeld = { actions.nextKeyboard() }
     }
     private val clipboardBoard = ClipboardBoard(context, palette).also { c ->
         c.visibility = GONE

@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -53,21 +56,39 @@ jobs:
 
       - name: Build signed release APK
         working-directory: android
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          keytool -genkeypair -v \
-            -keystore ci-release.keystore \
-            -storepass tinykey-ci-pass \
-            -keypass tinykey-ci-pass \
-            -alias tinykey \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=tinykey-custom, OU=Personal, O=Personal, L=Seoul, ST=Seoul, C=KR"
-          cat > signing.properties <<'EOF'
+          if [ -n "$SIGNING_KEYSTORE_B64" ]; then
+            printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > ci-release.keystore
+            cat > signing.properties <<EOF
+          storeFile=ci-release.keystore
+          storePassword=${SIGNING_STORE_PASSWORD}
+          keyAlias=${SIGNING_KEY_ALIAS}
+          keyPassword=${SIGNING_KEY_PASSWORD}
+          EOF
+          else
+            keytool -genkeypair -v \
+              -keystore ci-release.keystore \
+              -storepass tinykey-ci-pass \
+              -keypass tinykey-ci-pass \
+              -alias tinykey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=tinykey-custom, OU=Personal, O=Personal, L=Seoul, ST=Seoul, C=KR"
+            cat > signing.properties <<'EOF'
           storeFile=ci-release.keystore
           storePassword=tinykey-ci-pass
           keyAlias=tinykey
           keyPassword=tinykey-ci-pass
           EOF
-          ./gradlew :app:assembleRelease --stacktrace
+          fi
+          VERSION_CODE=$((100 + RUN_NUMBER))
+          VERSION_NAME="0.1.2-r${RUN_NUMBER}"
+          ./gradlew :app:assembleRelease -PversionCode="${VERSION_CODE}" -PversionName="${VERSION_NAME}" --stacktrace
           mkdir -p ../dist
           cp app/build/outputs/apk/release/app-release.apk ../dist/tinykey-custom-release.apk
           ls -lh ../dist/tinykey-custom-release.apk
@@ -78,3 +99,21 @@ jobs:
           name: tinykey-custom-apk
           path: dist/tinykey-custom-release.apk
           if-no-files-found: error
+
+      - name: Publish direct APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f latest HEAD
+          git push origin refs/tags/latest --force
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest dist/tinykey-custom-release.apk --clobber
+            gh release edit latest --latest --notes "Latest custom TinyKey Android build (${GITHUB_SHA::7})"
+          else
+            gh release create latest dist/tinykey-custom-release.apk \
+              --latest \
+              --title "TinyKey Custom Latest" \
+              --notes "Latest custom TinyKey Android build (${GITHUB_SHA::7})"
+          fi

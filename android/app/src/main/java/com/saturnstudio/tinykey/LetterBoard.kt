@@ -40,7 +40,7 @@ class LetterBoard(context: Context) : View(context) {
     /** The key, and for a letter where in it the finger landed (key sizes from its middle; null after sliding). */
     var onKey: (Key, Pt?) -> Unit = { _, _ -> }
     var onCursor: (Int) -> Unit = {}
-    var onGlobeHeld: () -> Unit = {}
+    var onHangulHeld: () -> Unit = {}
     var look = Look()
         set(v) { if (field != v) { field = v; relayout() } }
 
@@ -133,8 +133,9 @@ class LetterBoard(context: Context) : View(context) {
         when (cell.key) {
             is Key.Delete -> { onKey(cell.key, null); repeatDelete(400) }
             is Key.Space -> after(350) { if (press in presses) { cursorX = press.x; invalidate() } }
-            is Key.Globe -> after(500) { if (presses.remove(press)) { onGlobeHeld(); invalidate() } }
-            is Key.Shift, is Key.Page, is Key.Hangul -> onKey(cell.key, null)
+            is Key.Hangul -> after(450) { if (presses.remove(press)) { onHangulHeld(); invalidate() } }
+            is Key.Globe -> after(500) { if (presses.remove(press)) { onHangulHeld(); invalidate() } }
+            is Key.Shift, is Key.Page -> onKey(cell.key, null)
             is Key.Char, is Key.Enter, is Key.Period -> {}              // when the finger lifts
         }
     }
@@ -159,7 +160,7 @@ class LetterBoard(context: Context) : View(context) {
             is Key.Char -> send(press)
             is Key.Space -> { if (cursorX == null) onKey(Key.Space, null); cursorX = null; timer.removeCallbacksAndMessages(null) }
             is Key.Delete -> timer.removeCallbacksAndMessages(null)
-            is Key.Globe, is Key.Enter, is Key.Period -> {
+            is Key.Globe, is Key.Hangul, is Key.Enter, is Key.Period -> {
                 timer.removeCallbacksAndMessages(null)
                 if (layout.cell(p).key == press.key) onKey(press.key, null)
             }
@@ -168,9 +169,11 @@ class LetterBoard(context: Context) : View(context) {
     }
 
     private fun settle() {
-        val letters = presses.filter { it.key is Key.Char }
-        presses -= letters.toSet()
-        letters.forEach(::send)
+        val ready = presses.filter { it.key is Key.Char || it.key == Key.Hangul }
+        if (ready.isEmpty()) return
+        presses -= ready.toSet()
+        if (ready.any { it.key == Key.Hangul }) timer.removeCallbacksAndMessages(null)
+        ready.forEach { if (it.key is Key.Char) send(it) else onKey(it.key, null) }
     }
 
     private fun send(press: Press) {
@@ -254,6 +257,12 @@ class LetterBoard(context: Context) : View(context) {
             val s = title(key)
             if (s != null) {
                 write(c, s, x, y, if (key is Key.Char || key is Key.Period) (if (compact) 20f else 23f) else (if (compact) 14f else 15f), ink, key is Key.Enter)
+                if (key == Key.Hangul && look.globe) {
+                    paint.color = ink.alpha(0.45)
+                    val rx = cell.corners[1].x.toFloat() - 6f
+                    val ry = cell.corners[1].y.toFloat() + 6f
+                    for (i in 0..2) c.drawCircle(rx - i * 3.5f, ry, 1.1f, paint)
+                }
             } else {
                 val id = icon(key)
                 val half = if (compact) 10f else 11.5f
@@ -326,7 +335,7 @@ class LetterBoard(context: Context) : View(context) {
                 is Key.Shift -> "시프트"
                 is Key.Delete -> "지우기"
                 is Key.Globe -> "다음 키보드"
-                is Key.Hangul -> "한영 전환"
+                is Key.Hangul -> if (look.globe) "한영 전환, 길게 누르면 다음 키보드" else "한영 전환"
                 is Key.Period -> "마침표"
                 is Key.Enter -> look.returnLabel ?: "줄바꿈"
                 else -> title(key)

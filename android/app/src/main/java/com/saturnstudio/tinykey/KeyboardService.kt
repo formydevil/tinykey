@@ -324,7 +324,10 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         )
     }
 
-    override fun nextKeyboard() { if (!switchToNextInputMethod(false)) chooseKeyboard() }
+    override fun nextKeyboard() {
+        feel(Talk.Feel.TICK)
+        if (!switchToNextInputMethod(false)) chooseKeyboard()
+    }
 
     override fun chooseKeyboard() = getSystemService(InputMethodManager::class.java).showInputMethodPicker()
 
