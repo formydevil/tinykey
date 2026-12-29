@@ -119,6 +119,18 @@ class TypingTest {
         assertEquals("OKa", typed("a"))
     }
 
+    @Test fun holdShiftLocksCapitals() {
+        typer.capitals = false
+        typer.switchLanguage()
+        typer.tapShift()
+        typer.lockShift()
+        assertEquals(Typer.Shift.LOCK, typer.shift)
+        assertEquals("ABC", typed("abc"))
+        typer.tapShift()
+        assertEquals(Typer.Shift.OFF, typer.shift)
+        assertEquals("ABCd", typed("d"))
+    }
+
     @Test fun learnsFromCorrections() {
         typer.letter('w', Pt(-0.4, 0.1))
         typer.backspace()

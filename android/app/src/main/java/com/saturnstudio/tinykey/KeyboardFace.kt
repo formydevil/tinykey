@@ -29,6 +29,7 @@ interface KeyboardActions {
     fun chooseKeyboard()
     fun showLetters(on: Boolean)
     fun key(key: Key, at: Pt?)
+    fun lockShift()
     fun moveCursor(steps: Int)
     fun togglePanel(panel: KeyboardFace.Panel)
     fun pasteText(text: String)
@@ -121,6 +122,7 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
         }
         b.onCursor = { actions.moveCursor(it) }
         b.onHangulHeld = { actions.nextKeyboard() }
+        b.onShiftHeld = { actions.lockShift() }
     }
     private val clipboardBoard = ClipboardBoard(context, palette).also { c ->
         c.visibility = GONE

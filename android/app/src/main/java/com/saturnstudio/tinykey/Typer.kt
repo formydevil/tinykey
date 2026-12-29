@@ -116,6 +116,11 @@ class Typer(private val target: TypingTarget, private val now: () -> Long = { Sy
         shiftAt = t
     }
 
+    fun lockShift() {
+        shift = Shift.LOCK
+        autoShift = false
+    }
+
     fun switchLanguage() {
         settleTap()
         finish()

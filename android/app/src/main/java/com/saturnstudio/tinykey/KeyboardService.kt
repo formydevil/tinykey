@@ -216,6 +216,12 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         refresh()
     }
 
+    override fun lockShift() {
+        feel(Talk.Feel.TICK)
+        typer.lockShift()
+        refresh()
+    }
+
     private val action get() = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) EditorInfo.IME_ACTION_NONE
                                else info.imeOptions and EditorInfo.IME_MASK_ACTION
 

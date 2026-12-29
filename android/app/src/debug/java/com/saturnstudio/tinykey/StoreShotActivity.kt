@@ -179,6 +179,7 @@ private object Idle : KeyboardActions {
     override fun chooseKeyboard() {}
     override fun showLetters(on: Boolean) {}
     override fun key(key: Key, at: Pt?) {}
+    override fun lockShift() {}
     override fun moveCursor(steps: Int) {}
     override fun togglePanel(panel: KeyboardFace.Panel) {}
     override fun pasteText(text: String) {}

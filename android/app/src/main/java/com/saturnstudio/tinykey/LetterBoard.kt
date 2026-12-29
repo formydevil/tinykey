@@ -41,6 +41,7 @@ class LetterBoard(context: Context) : View(context) {
     var onKey: (Key, Pt?) -> Unit = { _, _ -> }
     var onCursor: (Int) -> Unit = {}
     var onHangulHeld: () -> Unit = {}
+    var onShiftHeld: () -> Unit = {}
     var look = Look()
         set(v) { if (field != v) { field = v; relayout() } }
 
@@ -128,6 +129,7 @@ class LetterBoard(context: Context) : View(context) {
             return
         }
         settle()                                         // the next finger is down: earlier letters are final
+        if (cell.key is Key.Char && presses.removeAll { it.key == Key.Shift }) timer.removeCallbacksAndMessages(null)
         val press = Press(finger, cell.key, p, p.x)
         presses += press
         when (cell.key) {
@@ -135,7 +137,12 @@ class LetterBoard(context: Context) : View(context) {
             is Key.Space -> after(350) { if (press in presses) { cursorX = press.x; invalidate() } }
             is Key.Hangul -> after(450) { if (presses.remove(press)) { onHangulHeld(); invalidate() } }
             is Key.Globe -> after(500) { if (presses.remove(press)) { onHangulHeld(); invalidate() } }
-            is Key.Shift, is Key.Page -> onKey(cell.key, null)
+            is Key.Shift -> {
+                val canLock = look.shift != Typer.Shift.LOCK
+                onKey(cell.key, null)
+                if (canLock) after(400) { if (presses.remove(press)) { onShiftHeld(); invalidate() } }
+            }
+            is Key.Page -> onKey(cell.key, null)
             is Key.Char, is Key.Enter, is Key.Period -> {}              // when the finger lifts
         }
     }
@@ -159,7 +166,7 @@ class LetterBoard(context: Context) : View(context) {
         when (press.key) {
             is Key.Char -> send(press)
             is Key.Space -> { if (cursorX == null) onKey(Key.Space, null); cursorX = null; timer.removeCallbacksAndMessages(null) }
-            is Key.Delete -> timer.removeCallbacksAndMessages(null)
+            is Key.Delete, is Key.Shift -> timer.removeCallbacksAndMessages(null)
             is Key.Globe, is Key.Hangul, is Key.Enter, is Key.Period -> {
                 timer.removeCallbacksAndMessages(null)
                 if (layout.cell(p).key == press.key) onKey(press.key, null)
