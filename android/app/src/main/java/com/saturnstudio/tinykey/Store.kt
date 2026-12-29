@@ -45,6 +45,7 @@ object Store {
     private const val TAG = "tinykey"
     private lateinit var prefs: SharedPreferences
     private lateinit var historyFile: AtomicFile
+    private lateinit var clipboardFile: AtomicFile
     private val writer = Executors.newSingleThreadExecutor()
 
     private var langState by mutableStateOf(Lang.AUTO)
@@ -53,6 +54,8 @@ object Store {
     private var touchFitState by mutableStateOf(TouchFit())
 
     var history by mutableStateOf(listOf<Dictation>())
+        private set
+    var clips by mutableStateOf(listOf<ClipItem>())
         private set
     var lastResult by mutableStateOf<Dictation?>(null)
         private set
@@ -65,11 +68,13 @@ object Store {
     fun open(context: Context) {
         prefs = context.getSharedPreferences("tinykey", Context.MODE_PRIVATE)
         historyFile = AtomicFile(File(context.filesDir, "history.json"))
+        clipboardFile = AtomicFile(File(context.filesDir, "clipboard.json"))
         langState = Lang.entries.firstOrNull { it.code == prefs.getString("lang", null) } ?: Lang.AUTO
         saveHistoryState = prefs.getBoolean("saveHistory", true)
         fitKeysState = prefs.getBoolean("fitKeys", true)
         touchFitState = readFit()
         history = readHistory()
+        clips = readClips()
     }
 
     // settings
@@ -194,6 +199,58 @@ object Store {
         (0 until json.length()).map { json.getJSONObject(it) }.map {
             Dictation(it.getString("text"), it.getDouble("seconds"), it.getInt("ms"), it.getLong("date"), it.getString("id"))
         }
+    }.getOrDefault(emptyList())
+
+    // clipboard
+
+    private var lastClipSignature: String?
+        get() = prefs.getString("lastClipSig", null)
+        set(v) { prefs.edit().putString("lastClipSig", v).apply() }
+
+    fun recordClip(text: String, signature: String? = null): Boolean {
+        if (signature != null && signature == lastClipSignature) return false
+        if (signature != null) lastClipSignature = signature
+        val next = ClipboardHistory.add(clips, text)
+        if (next == clips) return false
+        clips = next
+        writeClips()
+        return true
+    }
+
+    fun deleteClip(id: String) {
+        val next = ClipboardHistory.delete(clips, id)
+        if (next == clips) return
+        clips = next
+        writeClips()
+    }
+
+    fun clearClips() {
+        if (clips.isEmpty()) return
+        clips = emptyList()
+        writeClips()
+    }
+
+    private fun writeClips() {
+        val items = clips
+        writer.execute {
+            val json = JSONArray()
+            items.forEach { json.put(JSONObject().put("id", it.id).put("text", it.text).put("date", it.date)) }
+            val out = clipboardFile.startWrite()
+            try {
+                out.write(json.toString().toByteArray())
+                clipboardFile.finishWrite(out)
+            } catch (e: Exception) {
+                clipboardFile.failWrite(out)
+                log("writing the clipboard failed: $e")
+            }
+        }
+    }
+
+    private fun readClips(): List<ClipItem> = runCatching {
+        val json = JSONArray(String(clipboardFile.readFully()))
+        (0 until json.length()).map { json.getJSONObject(it) }.map {
+            ClipItem(it.getString("text"), it.getLong("date"), it.getString("id"))
+        }.take(ClipboardHistory.LIMIT)
     }.getOrDefault(emptyList())
 
     /** Times and errors for debugging; never what was said or typed. */

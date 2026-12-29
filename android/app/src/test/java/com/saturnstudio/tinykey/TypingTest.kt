@@ -146,6 +146,50 @@ class KeyLayoutTest {
     }
 
     @Test fun wildTapsAreIgnored() = assertEquals(0, TouchFit().with('a', Pt(1.5, 0.0)).taps)
+
+    @Test fun naverSymbolLayoutPlacesQuestionMarkNextToDelete() {
+        val layout = KeyLayout(KeyLayout.Page.NUMBERS, 390.0, 208.0, globe = true)
+        assertEquals(5, layout.rows.size)
+        assertEquals("1234567890".map { Key.Char(it) }, layout.rows[0].map { it.key })
+        assertEquals("%₩=&·*-+<>".map { Key.Char(it) }, layout.rows[1].map { it.key })
+        assertEquals("@#:;^♡_/()".map { Key.Char(it) }, layout.rows[2].map { it.key })
+        assertEquals(
+            listOf(Key.Page(KeyLayout.Page.SYMBOLS)) + "'\"~.,!?".map { Key.Char(it) } + Key.Delete,
+            layout.rows[3].map { it.key },
+        )
+    }
+}
+
+class ClipboardTest {
+    @Test fun addsNewestFirstAndDeduplicates() {
+        var list = emptyList<ClipItem>()
+        list = ClipboardHistory.add(list, "first", date = 1)
+        list = ClipboardHistory.add(list, "second", date = 2)
+        list = ClipboardHistory.add(list, "first", date = 3)
+        assertEquals(listOf("first", "second"), list.map { it.text })
+        assertEquals(3L, list.first().date)
+    }
+
+    @Test fun ignoresBlankAndOversizedText() {
+        val base = ClipboardHistory.add(emptyList(), "ok", date = 1)
+        assertEquals(base, ClipboardHistory.add(base, "   \n\t  ", date = 2))
+        assertEquals(base, ClipboardHistory.add(base, "a".repeat(ClipboardHistory.MAX_CHARS + 1), date = 3))
+    }
+
+    @Test fun capsHistoryAtFiftyItems() {
+        var list = emptyList<ClipItem>()
+        for (i in 1..60) list = ClipboardHistory.add(list, "item-$i", date = i.toLong())
+        assertEquals(ClipboardHistory.LIMIT, list.size)
+        assertEquals("item-60", list.first().text)
+        assertEquals("item-11", list.last().text)
+    }
+
+    @Test fun deletesByIdAndBuildsCleanPreview() {
+        var list = ClipboardHistory.add(emptyList(), "hello\n   world\t!", date = 1)
+        assertEquals("hello world !", ClipboardHistory.preview(list.single().text))
+        list = ClipboardHistory.delete(list, list.single().id)
+        assertTrue(list.isEmpty())
+    }
 }
 
 class LoudnessTest {

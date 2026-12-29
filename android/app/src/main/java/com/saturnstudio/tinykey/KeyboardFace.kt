@@ -30,6 +30,10 @@ interface KeyboardActions {
     fun showLetters(on: Boolean)
     fun key(key: Key, at: Pt?)
     fun moveCursor(steps: Int)
+    fun toggleClipboard()
+    fun pasteClip(item: ClipItem)
+    fun deleteClip(item: ClipItem)
+    fun clearClips()
 }
 
 /** The keyboard: the big hold-to-talk button, or the letter keys below a slim one. */
@@ -52,6 +56,8 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
         val globe: Boolean = false,
         val secret: Boolean = false,
         val offsets: Map<Char, Pt> = emptyMap(),
+        val clipboardOpen: Boolean = false,
+        val clips: List<ClipItem> = emptyList(),
     )
 
     private val palette = Palette.of(context.resources.configuration.isNight)
@@ -99,6 +105,7 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
 
     // the letters
     private val slimButton = TalkButton(context, compact = true).wired()
+    private val clipboardButton = key(R.drawable.ic_clipboard, "클립보드") { actions.toggleClipboard() }.apply { radiusDp = 14f; raised = false }
     private val board = LetterBoard(context).also { b ->
         b.onKey = { key, at ->
             if (key is Key.Page) { page = key.page; refreshBoard() } else {
@@ -109,14 +116,28 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
         b.onCursor = { actions.moveCursor(it) }
         b.onGlobeHeld = { actions.chooseKeyboard() }
     }
+    private val clipboardBoard = ClipboardBoard(context, palette).also { c ->
+        c.visibility = GONE
+        c.onPaste = { actions.pasteClip(it) }
+        c.onDelete = { actions.deleteClip(it) }
+        c.onClear = { actions.clearClips() }
+        c.onClose = { actions.toggleClipboard() }
+    }
+    private val boardSlot = FrameLayout(context).apply {
+        clipChildren = false
+        clipToPadding = false
+        addView(board, LayoutParams(MATCH, MATCH))
+        addView(clipboardBoard, LayoutParams(MATCH, MATCH))
+    }
     private val lettersFace = column(4) {
         setPadding(0, px(6), 0, px(2))
-        add(row(8) {
+        add(row(6) {
             setPadding(px(6), 0, px(6), 0)
             add(slimButton, 0, MATCH, 1f)
-            add(key(R.drawable.ic_expand, "큰 말하기 버튼") { actions.showLetters(false) }.apply { radiusDp = 14f; raised = false }, 46)
+            add(clipboardButton, 44)
+            add(key(R.drawable.ic_expand, "큰 말하기 버튼") { actions.showLetters(false) }.apply { radiusDp = 14f; raised = false }, 44)
         }, MATCH, 40)
-        add(board, MATCH, 0, 1f)
+        add(boardSlot, MATCH, 0, 1f)
     }
 
     init {
@@ -158,6 +179,14 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
             lettersFace.visibility = if (new.letters) VISIBLE else INVISIBLE
             requestLayout()
         }
+        clipboardButton.accent = new.clipboardOpen
+        clipboardButton.contentDescription = if (new.clipboardOpen) "글자 자판으로 돌아가기" else "클립보드"
+        if (old?.clipboardOpen != new.clipboardOpen) {
+            board.visibility = if (new.clipboardOpen) GONE else VISIBLE
+            clipboardBoard.visibility = if (new.clipboardOpen) VISIBLE else GONE
+            if (!new.clipboardOpen) clipboardBoard.resetConfirm()
+        }
+        if (new.clipboardOpen || old?.clips != new.clips) clipboardBoard.show(new.clips)
         refreshBoard()
     }
 

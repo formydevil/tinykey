@@ -1,5 +1,6 @@
 package com.saturnstudio.tinykey
 
+import android.content.ClipboardManager
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
@@ -33,9 +34,15 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     private var letters = false
     private var secret = false                // a password, or a field that asks not to be remembered
     private var offsets = emptyMap<Char, Pt>()
+    private var clipboardOpen = false
+    private var clipboardManager: ClipboardManager? = null
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { syncClipboard() }
 
     override fun onCreate() {
         super.onCreate()
+        clipboardManager = getSystemService(ClipboardManager::class.java)
+        clipboardManager?.addPrimaryClipChangedListener(clipListener)
+        syncClipboard()
         talk = Talk(this)
         talk.onChange = { refresh() }
         talk.onText = ::said
@@ -46,6 +53,7 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     }
 
     override fun onDestroy() {
+        clipboardManager?.removePrimaryClipChangedListener(clipListener)
         talk.leave()
         talk.hold(false)
         super.onDestroy()
@@ -111,8 +119,10 @@ class KeyboardService : InputMethodService(), KeyboardActions {
 
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInputView(attribute, restarting)
+        syncClipboard()
         talk.hold(Store.keepMic)
         if (!restarting) {
+            clipboardOpen = false
             offsets = if (Store.fitKeys) Store.touchFit.offsets() else emptyMap()    // the keys only move between two appearances
             face?.open(if (attribute.inputType and InputType.TYPE_MASK_CLASS in DIGITS) KeyLayout.Page.NUMBERS else KeyLayout.Page.LETTERS)
         }
@@ -143,7 +153,7 @@ class KeyboardService : InputMethodService(), KeyboardActions {
 
     private fun refresh() {
         face?.show(KeyboardFace.Look(talk.state, Store.lang, letters, typer.hangul, typer.shift, returnLabel(),
-                                     shouldOfferSwitchingToNextInputMethod(), secret, offsets))
+                                     shouldOfferSwitchingToNextInputMethod(), secret, offsets, clipboardOpen, Store.clips))
     }
 
     // talking
@@ -256,7 +266,45 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     override fun showLetters(on: Boolean) {
         letters = on
         Store.letters = on
+        if (!on) clipboardOpen = false
         feel(Talk.Feel.TICK)
+        refresh()
+    }
+
+    // clipboard
+
+    private fun syncClipboard() {
+        val clip = runCatching { clipboardManager?.primaryClip }.getOrNull() ?: return
+        val text = ClipboardHistory.extractText(clip, this) ?: return
+        val sig = ClipboardHistory.signature(clip, text)
+        if (Store.recordClip(text, sig)) refresh()
+    }
+
+    override fun toggleClipboard() {
+        syncClipboard()
+        clipboardOpen = !clipboardOpen
+        feel(Talk.Feel.TICK)
+        refresh()
+    }
+
+    override fun pasteClip(item: ClipItem) {
+        feel(Talk.Feel.TICK)
+        getSystemService(AudioManager::class.java).playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD)
+        typer.finish()
+        field.insert(item.text)
+        typer.updateCapitals()
+        refresh()
+    }
+
+    override fun deleteClip(item: ClipItem) {
+        feel(Talk.Feel.TICK)
+        Store.deleteClip(item.id)
+        refresh()
+    }
+
+    override fun clearClips() {
+        feel(Talk.Feel.TICK)
+        Store.clearClips()
         refresh()
     }
 

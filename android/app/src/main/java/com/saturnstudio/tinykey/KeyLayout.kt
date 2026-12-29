@@ -57,7 +57,7 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
     }
 
     val unitWidth = width / 10                    // one letter cell
-    val unitHeight = height / 4
+    val unitHeight: Double
     val rows: List<List<Cell>>
 
     init {
@@ -68,11 +68,13 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
         val plan: List<List<Pair<Key, Double>>> = when (page) {               // widths in letter cells
             Page.LETTERS -> listOf(chars("qwertyuiop"), chars("asdfghjkl"),
                                    listOf(Key.Shift to 1.5) + chars("zxcvbnm") + (Key.Delete to 1.5))
-            Page.NUMBERS -> listOf(chars("1234567890"), chars("-/:;()₩&@\""),
-                                   listOf(Key.Page(Page.SYMBOLS) to 1.5) + chars(".,?!'", 1.4) + (Key.Delete to 1.5))
-            Page.SYMBOLS -> listOf(chars("[]{}#%^*+="), chars("_\\|~<>€£¥•"),
-                                   listOf(Key.Page(Page.NUMBERS) to 1.5) + chars(".,?!'", 1.4) + (Key.Delete to 1.5))
+            Page.NUMBERS -> listOf(chars("1234567890"), chars("%₩=&·*-+<>"), chars("@#:;^♡_/()"),
+                                   listOf(Key.Page(Page.SYMBOLS) to 1.5) + chars("'\"~.,!?") + (Key.Delete to 1.5))
+            Page.SYMBOLS -> listOf(chars("1234567890"), chars("[]{}\$€£¥\\|"), chars("`¡¿§°•☆★※…"),
+                                   listOf(Key.Page(Page.NUMBERS) to 1.5) + chars("'\"~.,!?") + (Key.Delete to 1.5))
         } + listOf(left + (Key.Space to 10 - 2.1 - left.sumOf { it.second }) + (Key.Enter to 2.1))
+        unitHeight = height / plan.size
+        val gapY = if (plan.size > 4) GAP_Y_COMPACT else GAP_Y
 
         rows = plan.mapIndexed { r, row ->
             var x = (10 - row.sumOf { it.second }) / 2 * unitWidth
@@ -85,13 +87,13 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
             }
         }
         for (r in rows.indices) for (i in rows[r].indices) {
-            rows[r][i].corners = listOf(corner(r, i, top = true, right = false, GAP_X, GAP_Y), corner(r, i, top = true, right = true, -GAP_X, GAP_Y),
-                                        corner(r, i, top = false, right = true, -GAP_X, -GAP_Y), corner(r, i, top = false, right = false, GAP_X, -GAP_Y))
+            rows[r][i].corners = listOf(corner(r, i, top = true, right = false, GAP_X, gapY), corner(r, i, top = true, right = true, -GAP_X, gapY),
+                                        corner(r, i, top = false, right = true, -GAP_X, -gapY), corner(r, i, top = false, right = false, GAP_X, -gapY))
         }
     }
 
     fun cell(at: Pt): Cell {
-        val r = (3 downTo 1).firstOrNull { at.y >= edge(it, at.x) } ?: 0
+        val r = (rows.lastIndex downTo 1).firstOrNull { at.y >= edge(it, at.x) } ?: 0
         return rows[r][(0 until rows[r].size - 1).count { at.x > side(r, it, at.y) }]
     }
 
@@ -142,5 +144,6 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
     private companion object {
         const val GAP_X = 3.0
         const val GAP_Y = 5.0
+        const val GAP_Y_COMPACT = 3.5
     }
 }

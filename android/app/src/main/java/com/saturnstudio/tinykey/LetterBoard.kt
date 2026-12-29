@@ -249,14 +249,16 @@ class LetterBoard(context: Context) : View(context) {
             if (cursorX != null) continue                // a blank board while it moves the cursor
             val x = (cell.corners.sumOf { it.x } / 4).toFloat()
             val y = (cell.corners.sumOf { it.y } / 4).toFloat()
+            val compact = layout.rows.size > 4
             val s = title(key)
             if (s != null) {
-                write(c, s, x, y, if (key is Key.Char) 23f else 15f, ink, key is Key.Enter)
+                write(c, s, x, y, if (key is Key.Char) (if (compact) 20f else 23f) else (if (compact) 14f else 15f), ink, key is Key.Enter)
             } else {
                 val id = icon(key)
+                val half = if (compact) 10f else 11.5f
                 icons.getOrPut(id) { context.getDrawable(id)?.mutate() }?.apply {
                     setTint(ink)
-                    setBounds((x - 11.5f).toInt(), (y - 11.5f).toInt(), (x + 11.5f).toInt(), (y + 11.5f).toInt())
+                    setBounds((x - half).toInt(), (y - half).toInt(), (x + half).toInt(), (y + half).toInt())
                     draw(c)
                 }
             }
