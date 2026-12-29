@@ -22,11 +22,13 @@ import android.widget.TextView
 @SuppressLint("ViewConstructor")
 class ClipboardBoard(context: Context, private val palette: Palette) : LinearLayout(context) {
     var onPaste: (ClipItem) -> Unit = {}
+    var onSaveMemo: (ClipItem) -> Unit = {}
     var onDelete: (ClipItem) -> Unit = {}
     var onClear: () -> Unit = {}
     var onClose: () -> Unit = {}
 
     private var shown: List<ClipItem>? = null
+    private var shownSaved: Set<String> = emptySet()
     private var confirmClear = false
     private val timer = Handler(Looper.getMainLooper())
     private val resetClear = Runnable { setConfirm(false) }
@@ -135,9 +137,10 @@ class ClipboardBoard(context: Context, private val palette: Palette) : LinearLay
 
     fun resetConfirm() = setConfirm(false)
 
-    fun show(items: List<ClipItem>) {
-        if (items == shown) return
+    fun show(items: List<ClipItem>, savedTexts: Set<String> = emptySet()) {
+        if (items == shown && savedTexts == shownSaved) return
         shown = items
+        shownSaved = savedTexts
         countLabel.text = "${items.size}/${ClipboardHistory.LIMIT}"
         clearButton.visibility = if (items.isEmpty()) GONE else VISIBLE
         if (items.isEmpty()) setConfirm(false)
@@ -145,10 +148,10 @@ class ClipboardBoard(context: Context, private val palette: Palette) : LinearLay
         scrollView.visibility = if (items.isEmpty()) GONE else VISIBLE
 
         listBox.removeAllViews()
-        for (item in items) listBox.addView(card(item), LayoutParams(MATCH, WRAP))
+        for (item in items) listBox.addView(card(item, item.text.trim() in savedTexts), LayoutParams(MATCH, WRAP))
     }
 
-    private fun card(item: ClipItem): View = LinearLayout(context).apply {
+    private fun card(item: ClipItem, saved: Boolean): View = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = px(46)
@@ -166,6 +169,16 @@ class ClipboardBoard(context: Context, private val palette: Palette) : LinearLay
         }, LayoutParams(0, WRAP, 1f))
 
         addView(ImageView(context).apply {
+            setImageResource(if (saved) R.drawable.ic_check else R.drawable.ic_memo)
+            imageTintList = ColorStateList.valueOf(if (saved) Theme.MINT else palette.label.alpha(0.55))
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(px(8), px(8), px(8), px(8))
+            contentDescription = if (saved) "메모에 저장됨" else "자주 쓰는 메모에 저장"
+            background = roundedSelector(0x00000000, palette.board.alpha(0.5), 8f)
+            setOnClickListener { if (!saved) onSaveMemo(item) }
+        }, LayoutParams(px(34), px(34)).apply { marginStart = px(4) })
+
+        addView(ImageView(context).apply {
             setImageResource(R.drawable.ic_close)
             imageTintList = ColorStateList.valueOf(palette.label.alpha(0.55))
             scaleType = ImageView.ScaleType.CENTER_INSIDE
@@ -173,7 +186,7 @@ class ClipboardBoard(context: Context, private val palette: Palette) : LinearLay
             contentDescription = "삭제"
             background = roundedSelector(0x00000000, palette.board.alpha(0.5), 8f)
             setOnClickListener { onDelete(item) }
-        }, LayoutParams(px(34), px(34)).apply { marginStart = px(4) })
+        }, LayoutParams(px(34), px(34)))
     }
 
     private fun setConfirm(on: Boolean) {

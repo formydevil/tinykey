@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 
 class MainActivity : ComponentActivity() {
     private lateinit var app: AppState
+    private var openPage by mutableStateOf<String?>(null)
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         // Refused for good, the system no longer asks: only its settings can change that.
         if (!granted && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) openAppSettings()
@@ -39,16 +40,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
+        openPage = intent?.getStringExtra(EXTRA_PAGE)
         app = AppState(this) { askMic.launch(Manifest.permission.RECORD_AUDIO) }
         setContent {
             AppTheme {
                 Box(Modifier.fillMaxSize().background(Ink)) {
-                    AnimatedContent(Store.onboarded, transitionSpec = { fadeIn(tween(450)) togetherWith fadeOut(tween(450)) }, label = "root") { onboarded ->
-                        if (onboarded) Home(app) else Onboarding(app)
+                    AnimatedContent(Store.onboarded || openPage == PAGE_MEMOS, transitionSpec = { fadeIn(tween(450)) togetherWith fadeOut(tween(450)) }, label = "root") { showHome ->
+                        if (showHome) Home(app, openPage) { openPage = null } else Onboarding(app)
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openPage = intent.getStringExtra(EXTRA_PAGE)
     }
 
     override fun onResume() { super.onResume(); Store.appVisible = true; app.refresh() }
@@ -56,6 +64,11 @@ class MainActivity : ComponentActivity() {
 
     /** Coming back from the keyboard chooser changes the focus, not the resumed state. */
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) app.refresh() }
+
+    companion object {
+        const val EXTRA_PAGE = "page"
+        const val PAGE_MEMOS = "memos"
+    }
 }
 
 /** The app: the way to a working keyboard, and a place to try dictation. */

@@ -135,7 +135,7 @@ class LetterBoard(context: Context) : View(context) {
             is Key.Space -> after(350) { if (press in presses) { cursorX = press.x; invalidate() } }
             is Key.Globe -> after(500) { if (presses.remove(press)) { onGlobeHeld(); invalidate() } }
             is Key.Shift, is Key.Page, is Key.Hangul -> onKey(cell.key, null)
-            is Key.Char, is Key.Enter -> {}              // when the finger lifts
+            is Key.Char, is Key.Enter, is Key.Period -> {}              // when the finger lifts
         }
     }
 
@@ -159,7 +159,7 @@ class LetterBoard(context: Context) : View(context) {
             is Key.Char -> send(press)
             is Key.Space -> { if (cursorX == null) onKey(Key.Space, null); cursorX = null; timer.removeCallbacksAndMessages(null) }
             is Key.Delete -> timer.removeCallbacksAndMessages(null)
-            is Key.Globe, is Key.Enter -> {
+            is Key.Globe, is Key.Enter, is Key.Period -> {
                 timer.removeCallbacksAndMessages(null)
                 if (layout.cell(p).key == press.key) onKey(press.key, null)
             }
@@ -208,6 +208,7 @@ class LetterBoard(context: Context) : View(context) {
         }
         is Key.Hangul -> "한/영"
         is Key.Space -> if (look.hangul) "스페이스" else "space"
+        is Key.Period -> "."
         is Key.Enter -> look.returnLabel
         else -> null
     }
@@ -234,7 +235,7 @@ class LetterBoard(context: Context) : View(context) {
             var ink = palette.label
             when {
                 key is Key.Char -> { fill = palette.key; if (key.c == look.target && look.target != null) { fill = Theme.MINT; ink = Theme.INK } }
-                key is Key.Space -> fill = if (down) palette.special else palette.key
+                key is Key.Space || key is Key.Period -> fill = if (down) palette.special else palette.key
                 key is Key.Shift && look.shift != Typer.Shift.OFF -> { fill = if (look.dark) Color.WHITE else palette.key; ink = Color.BLACK }
                 key is Key.Enter && look.returnLabel != null -> { fill = if (down) Theme.BLUE.alpha(0.7) else Theme.BLUE; ink = Color.WHITE }
                 down -> fill = palette.key
@@ -252,7 +253,7 @@ class LetterBoard(context: Context) : View(context) {
             val compact = layout.rows.size > 4
             val s = title(key)
             if (s != null) {
-                write(c, s, x, y, if (key is Key.Char) (if (compact) 20f else 23f) else (if (compact) 14f else 15f), ink, key is Key.Enter)
+                write(c, s, x, y, if (key is Key.Char || key is Key.Period) (if (compact) 20f else 23f) else (if (compact) 14f else 15f), ink, key is Key.Enter)
             } else {
                 val id = icon(key)
                 val half = if (compact) 10f else 11.5f
@@ -326,6 +327,7 @@ class LetterBoard(context: Context) : View(context) {
                 is Key.Delete -> "지우기"
                 is Key.Globe -> "다음 키보드"
                 is Key.Hangul -> "한영 전환"
+                is Key.Period -> "마침표"
                 is Key.Enter -> look.returnLabel ?: "줄바꿈"
                 else -> title(key)
             }

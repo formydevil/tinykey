@@ -180,10 +180,12 @@ private object Idle : KeyboardActions {
     override fun showLetters(on: Boolean) {}
     override fun key(key: Key, at: Pt?) {}
     override fun moveCursor(steps: Int) {}
-    override fun toggleClipboard() {}
-    override fun pasteClip(item: ClipItem) {}
+    override fun togglePanel(panel: KeyboardFace.Panel) {}
+    override fun pasteText(text: String) {}
+    override fun saveClipAsMemo(item: ClipItem) {}
     override fun deleteClip(item: ClipItem) {}
     override fun clearClips() {}
+    override fun openMemoManager() {}
 }
 
 @Composable

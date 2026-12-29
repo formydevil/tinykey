@@ -40,6 +40,7 @@ sealed interface Key {
     data object Globe : Key
     data object Hangul : Key
     data object Space : Key
+    data object Period : Key
     data object Enter : Key
 }
 
@@ -72,7 +73,7 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
                                    listOf(Key.Page(Page.SYMBOLS) to 1.5) + chars("'\"~.,!?") + (Key.Delete to 1.5))
             Page.SYMBOLS -> listOf(chars("1234567890"), chars("[]{}\$€£¥\\|"), chars("`¡¿§°•☆★※…"),
                                    listOf(Key.Page(Page.NUMBERS) to 1.5) + chars("'\"~.,!?") + (Key.Delete to 1.5))
-        } + listOf(left + (Key.Space to 10 - 2.1 - left.sumOf { it.second }) + (Key.Enter to 2.1))
+        } + listOf(left + (Key.Space to 10 - 2.8 - left.sumOf { it.second }) + (Key.Period to 1.0) + (Key.Enter to 1.8))
         unitHeight = height / plan.size
         val gapY = if (plan.size > 4) GAP_Y_COMPACT else GAP_Y
 

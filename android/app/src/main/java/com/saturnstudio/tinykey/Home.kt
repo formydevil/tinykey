@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,11 +43,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -72,13 +76,19 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 
-private enum class Page { HOME, SETTINGS, PRACTICE }
+private enum class Page { HOME, SETTINGS, PRACTICE, MEMOS }
 
 @Composable
-fun Home(app: AppState) {
-    var page by remember { mutableStateOf(Page.HOME) }
+fun Home(app: AppState, openPage: String? = null, onConsumePage: () -> Unit = {}) {
+    var page by remember { mutableStateOf(if (openPage == MainActivity.PAGE_MEMOS) Page.MEMOS else Page.HOME) }
     var toast by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    LaunchedEffect(openPage) {
+        if (openPage == MainActivity.PAGE_MEMOS) {
+            page = Page.MEMOS
+            onConsumePage()
+        }
+    }
     LaunchedEffect(toast) { if (toast != null) { delay(1400); toast = null } }
 
     fun copy(text: String) {
@@ -87,8 +97,9 @@ fun Home(app: AppState) {
     }
 
     when (page) {
-        Page.SETTINGS -> Settings(app, practice = { page = Page.PRACTICE }) { page = Page.HOME }
+        Page.SETTINGS -> Settings(app, practice = { page = Page.PRACTICE }, memos = { page = Page.MEMOS }) { page = Page.HOME }
         Page.PRACTICE -> FitPractice { page = Page.HOME }
+        Page.MEMOS -> MemoManager { page = Page.HOME }
         Page.HOME -> Box(Modifier.fillMaxSize()) {
             Box(Modifier.alpha(.8f)) { GlowBackground(6) }
             val bars = WindowInsets.systemBars.asPaddingValues()
@@ -100,6 +111,7 @@ fun Home(app: AppState) {
                 item("header") { Header { page = Page.SETTINGS } }
                 item("setup") { SetupCard(app) }
                 item("try") { TryCard(app) }
+                item("memos") { MemoEntryCard { page = Page.MEMOS } }
                 if (!Store.fitOffered) item("fit") { FitCard({ Store.fitOffered = true; page = Page.PRACTICE }) { Store.fitOffered = true } }
                 item("title") {
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -205,6 +217,143 @@ private fun LanguageMenu(open: Boolean, close: () -> Unit) = DropdownMenu(open, 
 }
 
 @Composable
+private fun MemoEntryCard(open: () -> Unit) =
+    Row(
+        Modifier.fillMaxWidth().panel(20, Ink2.copy(alpha = .92f)).clickable(role = Role.Button, onClick = open).padding(16.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(Mint.copy(alpha = .14f)), Alignment.Center) { Glyph(R.drawable.ic_memo, 19, tint = Mint) }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            T("자주 쓰는 메모", 16, weight = FontWeight.SemiBold)
+            T(if (Store.memos.isEmpty()) "자주 쓰는 문구를 등록해 한 번 탭으로 입력하세요" else "${Store.memos.size}개 등록됨 · 키보드에서 바로 입력", 13, color = Dim)
+        }
+        PillButton("관리", onClick = open)
+    }
+
+@Composable
+private fun MemoManager(back: () -> Unit) {
+    var draft by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<MemoItem?>(null) }
+    var editDraft by remember { mutableStateOf("") }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Mint,
+        unfocusedBorderColor = Line,
+        cursorColor = Mint,
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+    )
+
+    BackHandler(onBack = back)
+    Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = back), Alignment.Center) { Glyph(R.drawable.ic_back, 24, spoken = "뒤로") }
+            T("자주 쓰는 메모", 20, Modifier.weight(1f), FontWeight.Bold)
+            T("${Store.memos.size}/${MemoStore.LIMIT}", 13, Modifier.padding(end = 12.dp), FontWeight.Medium, Dim)
+        }
+
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).panel(18).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { T("자주 쓰는 문구, 계좌번호, 이메일 등 입력", 14, color = Dim) },
+                maxLines = 4,
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors,
+            )
+            Row(Modifier.fillMaxWidth(), Arrangement.End) {
+                val canAdd = draft.trim().isNotEmpty()
+                Box(
+                    Modifier.clip(CircleShape)
+                        .background(if (canAdd) Mint else Color.White.copy(alpha = .1f))
+                        .clickable(enabled = canAdd, role = Role.Button) {
+                            if (Store.addMemo(draft)) draft = ""
+                        }
+                        .padding(18.dp, 9.dp),
+                ) {
+                    T("등록", 14, weight = FontWeight.SemiBold, color = if (canAdd) Ink else Dim)
+                }
+            }
+        }
+
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(20.dp, 10.dp, 20.dp, 32.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (Store.memos.isEmpty()) {
+                item("empty") {
+                    Column(Modifier.fillMaxWidth().panel(20, Color.Transparent).padding(vertical = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                        Glyph(R.drawable.ic_memo, 30, tint = Mint.copy(alpha = .8f))
+                        T("아직 등록된 메모가 없어요", 15, weight = FontWeight.SemiBold)
+                        T("위 입력창에 등록하거나, 키보드 클립보드에서\n메모 아이콘을 눌러 바로 추가할 수 있어요.", 13, color = Dim, align = TextAlign.Center)
+                    }
+                }
+            }
+            items(Store.memos.size, key = { Store.memos[it].id }) { index ->
+                val item = Store.memos[index]
+                Row(
+                    Modifier.fillMaxWidth().panel(16, Ink2.copy(alpha = .92f))
+                        .clickable(role = Role.Button) { editing = item; editDraft = item.text }
+                        .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+                    Arrangement.spacedBy(4.dp),
+                    Alignment.CenterVertically,
+                ) {
+                    T(item.text, 15, Modifier.weight(1f), lines = 4)
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape)
+                            .clickable(enabled = index > 0, role = Role.Button) { Store.moveMemo(item.id, -1) }
+                            .alpha(if (index > 0) 1f else .25f),
+                        Alignment.Center,
+                    ) { T("↑", 15, weight = FontWeight.Bold, color = Dim) }
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape)
+                            .clickable(enabled = index < Store.memos.lastIndex, role = Role.Button) { Store.moveMemo(item.id, 1) }
+                            .alpha(if (index < Store.memos.lastIndex) 1f else .25f),
+                        Alignment.Center,
+                    ) { T("↓", 15, weight = FontWeight.Bold, color = Dim) }
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { Store.deleteMemo(item.id) },
+                        Alignment.Center,
+                    ) { Glyph(R.drawable.ic_delete, 19, tint = Danger, spoken = "삭제") }
+                }
+            }
+            item("note") {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    Glyph(R.drawable.ic_lock, 13, tint = Color.White.copy(alpha = .4f))
+                    T("등록한 메모는 이 휴대폰에만 저장돼요", 12, weight = FontWeight.Medium, color = Color.White.copy(alpha = .4f))
+                }
+            }
+        }
+    }
+
+    editing?.let { target ->
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            confirmButton = {
+                TextButton(
+                    onClick = { Store.updateMemo(target.id, editDraft); editing = null },
+                    enabled = editDraft.trim().isNotEmpty(),
+                ) { T("저장", 15, weight = FontWeight.SemiBold, color = Mint) }
+            },
+            dismissButton = { TextButton({ editing = null }) { T("취소", 15) } },
+            title = { T("메모 수정", 18, weight = FontWeight.SemiBold) },
+            text = {
+                OutlinedTextField(
+                    value = editDraft,
+                    onValueChange = { editDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 6,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
+                )
+            },
+        )
+    }
+}
+
+@Composable
 private fun FitCard(start: () -> Unit, close: () -> Unit) = Card {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(34.dp).clip(CircleShape).background(Mint.copy(alpha = .14f)), Alignment.Center) { Glyph(R.drawable.ic_touch, 19, tint = Mint) }
@@ -280,7 +429,7 @@ private fun Context.open(intent: Intent) {
 private const val SOURCE = "https://github.com/shaircast/tinykey"
 
 @Composable
-private fun Settings(app: AppState, practice: () -> Unit, back: () -> Unit) {
+private fun Settings(app: AppState, practice: () -> Unit, memos: () -> Unit, back: () -> Unit) {
     val context = LocalContext.current
     var license by remember { mutableStateOf<Pair<String, String>?>(null) }      // title, file
     var confirm by remember { mutableStateOf(false) }
@@ -305,6 +454,7 @@ private fun Settings(app: AppState, practice: () -> Unit, back: () -> Unit) {
             Item("기록 모두 지우기", color = Danger, enabled = Store.history.isNotEmpty()) { confirm = true }
         }
         Section("글자 자판", "다시 맞출 때마다 다른 문장이 나와요. 평소에 칠 때도 조금씩 배워요. 키마다 누른 자리의 평균만 이 휴대폰에 저장하고, 무엇을 썼는지는 저장하지 않아요.") {
+            Item("자주 쓰는 메모 관리", value = "${Store.memos.size}개", color = Mint, onClick = memos)
             Toggle("키를 내 손에 맞추기", Store.fitKeys) { Store.fitKeys = it }
             Item("손에 다시 맞추기", color = Mint, onClick = practice)
             Item("원래 모양으로 되돌리기", color = Danger, enabled = Store.touchFit.taps > 0) { Store.touchFit = TouchFit() }

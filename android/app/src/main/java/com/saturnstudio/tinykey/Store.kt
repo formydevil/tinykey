@@ -46,6 +46,7 @@ object Store {
     private lateinit var prefs: SharedPreferences
     private lateinit var historyFile: AtomicFile
     private lateinit var clipboardFile: AtomicFile
+    private lateinit var memosFile: AtomicFile
     private val writer = Executors.newSingleThreadExecutor()
 
     private var langState by mutableStateOf(Lang.AUTO)
@@ -56,6 +57,8 @@ object Store {
     var history by mutableStateOf(listOf<Dictation>())
         private set
     var clips by mutableStateOf(listOf<ClipItem>())
+        private set
+    var memos by mutableStateOf(listOf<MemoItem>())
         private set
     var lastResult by mutableStateOf<Dictation?>(null)
         private set
@@ -69,12 +72,14 @@ object Store {
         prefs = context.getSharedPreferences("tinykey", Context.MODE_PRIVATE)
         historyFile = AtomicFile(File(context.filesDir, "history.json"))
         clipboardFile = AtomicFile(File(context.filesDir, "clipboard.json"))
+        memosFile = AtomicFile(File(context.filesDir, "memos.json"))
         langState = Lang.entries.firstOrNull { it.code == prefs.getString("lang", null) } ?: Lang.AUTO
         saveHistoryState = prefs.getBoolean("saveHistory", true)
         fitKeysState = prefs.getBoolean("fitKeys", true)
         touchFitState = readFit()
         history = readHistory()
         clips = readClips()
+        memos = readMemos()
     }
 
     // settings
@@ -251,6 +256,60 @@ object Store {
         (0 until json.length()).map { json.getJSONObject(it) }.map {
             ClipItem(it.getString("text"), it.getLong("date"), it.getString("id"))
         }.take(ClipboardHistory.LIMIT)
+    }.getOrDefault(emptyList())
+
+    // saved memos
+
+    fun addMemo(text: String): Boolean {
+        val next = MemoStore.add(memos, text)
+        if (next == memos) return false
+        memos = next
+        writeMemos()
+        return true
+    }
+
+    fun updateMemo(id: String, text: String) {
+        val next = MemoStore.update(memos, id, text)
+        if (next == memos) return
+        memos = next
+        writeMemos()
+    }
+
+    fun deleteMemo(id: String) {
+        val next = MemoStore.delete(memos, id)
+        if (next == memos) return
+        memos = next
+        writeMemos()
+    }
+
+    fun moveMemo(id: String, delta: Int) {
+        val next = MemoStore.move(memos, id, delta)
+        if (next == memos) return
+        memos = next
+        writeMemos()
+    }
+
+    private fun writeMemos() {
+        val items = memos
+        writer.execute {
+            val json = JSONArray()
+            items.forEach { json.put(JSONObject().put("id", it.id).put("text", it.text).put("date", it.date)) }
+            val out = memosFile.startWrite()
+            try {
+                out.write(json.toString().toByteArray())
+                memosFile.finishWrite(out)
+            } catch (e: Exception) {
+                memosFile.failWrite(out)
+                log("writing the memos failed: $e")
+            }
+        }
+    }
+
+    private fun readMemos(): List<MemoItem> = runCatching {
+        val json = JSONArray(String(memosFile.readFully()))
+        (0 until json.length()).map { json.getJSONObject(it) }.map {
+            MemoItem(it.getString("text"), it.getLong("date"), it.getString("id"))
+        }.take(MemoStore.LIMIT)
     }.getOrDefault(emptyList())
 
     /** Times and errors for debugging; never what was said or typed. */

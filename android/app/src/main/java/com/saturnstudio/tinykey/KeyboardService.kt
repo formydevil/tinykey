@@ -34,7 +34,7 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     private var letters = false
     private var secret = false                // a password, or a field that asks not to be remembered
     private var offsets = emptyMap<Char, Pt>()
-    private var clipboardOpen = false
+    private var panel = KeyboardFace.Panel.KEYS
     private var clipboardManager: ClipboardManager? = null
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { syncClipboard() }
 
@@ -122,7 +122,7 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         syncClipboard()
         talk.hold(Store.keepMic)
         if (!restarting) {
-            clipboardOpen = false
+            panel = KeyboardFace.Panel.KEYS
             offsets = if (Store.fitKeys) Store.touchFit.offsets() else emptyMap()    // the keys only move between two appearances
             face?.open(if (attribute.inputType and InputType.TYPE_MASK_CLASS in DIGITS) KeyLayout.Page.NUMBERS else KeyLayout.Page.LETTERS)
         }
@@ -153,7 +153,7 @@ class KeyboardService : InputMethodService(), KeyboardActions {
 
     private fun refresh() {
         face?.show(KeyboardFace.Look(talk.state, Store.lang, letters, typer.hangul, typer.shift, returnLabel(),
-                                     shouldOfferSwitchingToNextInputMethod(), secret, offsets, clipboardOpen, Store.clips))
+                                     shouldOfferSwitchingToNextInputMethod(), secret, offsets, panel, Store.clips, Store.memos))
     }
 
     // talking
@@ -206,6 +206,7 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         when (key) {
             is Key.Char -> if (key.c in 'a'..'z') typer.letter(key.c, at) else typer.symbol(key.c.toString())
             is Key.Space -> typer.space()
+            is Key.Period -> typer.symbol(".")
             is Key.Enter -> enter()
             is Key.Delete -> typer.backspace()
             is Key.Shift -> typer.tapShift()
@@ -266,12 +267,12 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     override fun showLetters(on: Boolean) {
         letters = on
         Store.letters = on
-        if (!on) clipboardOpen = false
+        if (!on) panel = KeyboardFace.Panel.KEYS
         feel(Talk.Feel.TICK)
         refresh()
     }
 
-    // clipboard
+    // clipboard & saved memos
 
     private fun syncClipboard() {
         val clip = runCatching { clipboardManager?.primaryClip }.getOrNull() ?: return
@@ -280,19 +281,25 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         if (Store.recordClip(text, sig)) refresh()
     }
 
-    override fun toggleClipboard() {
-        syncClipboard()
-        clipboardOpen = !clipboardOpen
+    override fun togglePanel(panel: KeyboardFace.Panel) {
+        if (panel == KeyboardFace.Panel.CLIPBOARD) syncClipboard()
+        this.panel = if (this.panel == panel) KeyboardFace.Panel.KEYS else panel
         feel(Talk.Feel.TICK)
         refresh()
     }
 
-    override fun pasteClip(item: ClipItem) {
+    override fun pasteText(text: String) {
         feel(Talk.Feel.TICK)
         getSystemService(AudioManager::class.java).playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD)
         typer.finish()
-        field.insert(item.text)
+        field.insert(text)
         typer.updateCapitals()
+        refresh()
+    }
+
+    override fun saveClipAsMemo(item: ClipItem) {
+        feel(Talk.Feel.TICK)
+        Store.addMemo(item.text)
         refresh()
     }
 
@@ -306,6 +313,15 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         feel(Talk.Feel.TICK)
         Store.clearClips()
         refresh()
+    }
+
+    override fun openMemoManager() {
+        feel(Talk.Feel.TICK)
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_MEMOS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
     }
 
     override fun nextKeyboard() { if (!switchToNextInputMethod(false)) chooseKeyboard() }

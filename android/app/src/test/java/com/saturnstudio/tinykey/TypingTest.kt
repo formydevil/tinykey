@@ -158,6 +158,33 @@ class KeyLayoutTest {
             layout.rows[3].map { it.key },
         )
     }
+
+    @Test fun bottomRowPlacesPeriodLeftOfEnterOnAllPages() {
+        for (page in KeyLayout.Page.entries) {
+            val bottom = KeyLayout(page, 390.0, 208.0, globe = true).rows.last().map { it.key }
+            assertEquals(listOf(Key.Space, Key.Period, Key.Enter), bottom.takeLast(3))
+        }
+    }
+}
+
+class MemoStoreTest {
+    @Test fun addsUpdatesReordersAndDeletesMemos() {
+        var list = emptyList<MemoItem>()
+        list = MemoStore.add(list, "  first memo  ", date = 1)
+        list = MemoStore.add(list, "second memo", date = 2)
+        list = MemoStore.add(list, "first memo", date = 3)          // duplicate ignored
+        assertEquals(listOf("second memo", "first memo"), list.map { it.text })
+
+        val firstId = list.last().id
+        list = MemoStore.move(list, firstId, -1)
+        assertEquals(listOf("first memo", "second memo"), list.map { it.text })
+
+        list = MemoStore.update(list, firstId, "edited memo")
+        assertEquals("edited memo", list.first().text)
+
+        list = MemoStore.delete(list, firstId)
+        assertEquals(listOf("second memo"), list.map { it.text })
+    }
 }
 
 class ClipboardTest {

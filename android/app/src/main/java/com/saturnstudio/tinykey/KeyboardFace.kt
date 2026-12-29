@@ -30,10 +30,12 @@ interface KeyboardActions {
     fun showLetters(on: Boolean)
     fun key(key: Key, at: Pt?)
     fun moveCursor(steps: Int)
-    fun toggleClipboard()
-    fun pasteClip(item: ClipItem)
+    fun togglePanel(panel: KeyboardFace.Panel)
+    fun pasteText(text: String)
+    fun saveClipAsMemo(item: ClipItem)
     fun deleteClip(item: ClipItem)
     fun clearClips()
+    fun openMemoManager()
 }
 
 /** The keyboard: the big hold-to-talk button, or the letter keys below a slim one. */
@@ -46,6 +48,8 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
         if (state == SCREEN_STATE_OFF) onScreenOff()
     }
 
+    enum class Panel { KEYS, CLIPBOARD, MEMO }
+
     data class Look(
         val talk: Talk.State = Talk.State(),
         val lang: Lang = Lang.AUTO,
@@ -56,8 +60,9 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
         val globe: Boolean = false,
         val secret: Boolean = false,
         val offsets: Map<Char, Pt> = emptyMap(),
-        val clipboardOpen: Boolean = false,
+        val panel: Panel = Panel.KEYS,
         val clips: List<ClipItem> = emptyList(),
+        val memos: List<MemoItem> = emptyList(),
     )
 
     private val palette = Palette.of(context.resources.configuration.isNight)
@@ -105,7 +110,8 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
 
     // the letters
     private val slimButton = TalkButton(context, compact = true).wired()
-    private val clipboardButton = key(R.drawable.ic_clipboard, "클립보드") { actions.toggleClipboard() }.apply { radiusDp = 14f; raised = false }
+    private val clipboardButton = key(R.drawable.ic_clipboard, "클립보드") { actions.togglePanel(Panel.CLIPBOARD) }.apply { radiusDp = 14f; raised = false }
+    private val memoButton = key(R.drawable.ic_memo, "자주 쓰는 메모") { actions.togglePanel(Panel.MEMO) }.apply { radiusDp = 14f; raised = false }
     private val board = LetterBoard(context).also { b ->
         b.onKey = { key, at ->
             if (key is Key.Page) { page = key.page; refreshBoard() } else {
@@ -118,24 +124,33 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
     }
     private val clipboardBoard = ClipboardBoard(context, palette).also { c ->
         c.visibility = GONE
-        c.onPaste = { actions.pasteClip(it) }
+        c.onPaste = { actions.pasteText(it.text) }
+        c.onSaveMemo = { actions.saveClipAsMemo(it) }
         c.onDelete = { actions.deleteClip(it) }
         c.onClear = { actions.clearClips() }
-        c.onClose = { actions.toggleClipboard() }
+        c.onClose = { actions.togglePanel(Panel.CLIPBOARD) }
+    }
+    private val memoBoard = MemoBoard(context, palette).also { m ->
+        m.visibility = GONE
+        m.onInsert = { actions.pasteText(it.text) }
+        m.onManage = { actions.openMemoManager() }
+        m.onClose = { actions.togglePanel(Panel.MEMO) }
     }
     private val boardSlot = FrameLayout(context).apply {
         clipChildren = false
         clipToPadding = false
         addView(board, LayoutParams(MATCH, MATCH))
         addView(clipboardBoard, LayoutParams(MATCH, MATCH))
+        addView(memoBoard, LayoutParams(MATCH, MATCH))
     }
     private val lettersFace = column(4) {
         setPadding(0, px(6), 0, px(2))
         add(row(6) {
             setPadding(px(6), 0, px(6), 0)
             add(slimButton, 0, MATCH, 1f)
-            add(clipboardButton, 44)
-            add(key(R.drawable.ic_expand, "큰 말하기 버튼") { actions.showLetters(false) }.apply { radiusDp = 14f; raised = false }, 44)
+            add(clipboardButton, 40)
+            add(memoButton, 40)
+            add(key(R.drawable.ic_expand, "큰 말하기 버튼") { actions.showLetters(false) }.apply { radiusDp = 14f; raised = false }, 40)
         }, MATCH, 40)
         add(boardSlot, MATCH, 0, 1f)
     }
@@ -179,14 +194,22 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
             lettersFace.visibility = if (new.letters) VISIBLE else INVISIBLE
             requestLayout()
         }
-        clipboardButton.accent = new.clipboardOpen
-        clipboardButton.contentDescription = if (new.clipboardOpen) "글자 자판으로 돌아가기" else "클립보드"
-        if (old?.clipboardOpen != new.clipboardOpen) {
-            board.visibility = if (new.clipboardOpen) GONE else VISIBLE
-            clipboardBoard.visibility = if (new.clipboardOpen) VISIBLE else GONE
-            if (!new.clipboardOpen) clipboardBoard.resetConfirm()
+        clipboardButton.accent = new.panel == Panel.CLIPBOARD
+        clipboardButton.contentDescription = if (new.panel == Panel.CLIPBOARD) "글자 자판으로 돌아가기" else "클립보드"
+        memoButton.accent = new.panel == Panel.MEMO
+        memoButton.contentDescription = if (new.panel == Panel.MEMO) "글자 자판으로 돌아가기" else "자주 쓰는 메모"
+        if (old?.panel != new.panel) {
+            board.visibility = if (new.panel == Panel.KEYS) VISIBLE else GONE
+            clipboardBoard.visibility = if (new.panel == Panel.CLIPBOARD) VISIBLE else GONE
+            memoBoard.visibility = if (new.panel == Panel.MEMO) VISIBLE else GONE
+            if (new.panel != Panel.CLIPBOARD) clipboardBoard.resetConfirm()
         }
-        if (new.clipboardOpen || old?.clips != new.clips) clipboardBoard.show(new.clips)
+        if (new.panel == Panel.CLIPBOARD || old?.clips != new.clips || old?.memos != new.memos) {
+            clipboardBoard.show(new.clips, new.memos.mapTo(HashSet()) { it.text })
+        }
+        if (new.panel == Panel.MEMO || old?.memos != new.memos) {
+            memoBoard.show(new.memos)
+        }
         refreshBoard()
     }
 
