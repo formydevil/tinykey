@@ -99,6 +99,17 @@ class TypingTest {
         assertEquals("Hello you", typed("hello you"))
     }
 
+    @Test fun lowercaseWhenAutoCapitalsDisabled() {
+        typer.capitals = false
+        typer.switchLanguage()
+        assertEquals(Typer.Shift.OFF, typer.shift)
+        type("hello")
+        typer.symbol(".")
+        time += 500; typer.space()
+        assertEquals(Typer.Shift.OFF, typer.shift)
+        assertEquals("hello. world Hi", typed("world ^hi"))
+    }
+
     @Test fun capsLock() {
         typer.capitals = false
         typer.switchLanguage()

@@ -24,7 +24,7 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     private var face: KeyboardFace? = null
     private lateinit var talk: Talk
     private val field = Field()
-    private val typer = Typer(field)
+    private val typer = Typer(field).apply { capitals = false }
     private var info = EditorInfo()
     private var editor = 0                    // one per field: what was said into one never lands in another
     private var talkedInto = 0
@@ -110,8 +110,7 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         val latin = password || kind == InputType.TYPE_NULL || kind == InputType.TYPE_CLASS_TEXT && variation in ADDRESSES
         typer.hangul = Store.hangul && !latin
         typer.learning = Store.fitKeys && !secret
-        typer.capitals = attribute.inputType and (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT) != 0
-            && kind == InputType.TYPE_CLASS_TEXT && !latin
+        typer.capitals = false
         typer.fit = Store.touchFit
         typer.reset()
         letters = Store.letters || password || kind in DIGITS
