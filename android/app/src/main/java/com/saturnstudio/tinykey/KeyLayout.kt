@@ -46,7 +46,7 @@ sealed interface Key {
 
 /** The keys of one page for a given size, in dp. Every point belongs to a key: there are no dead gaps. */
 class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolean, offsets: Map<Char, Pt> = emptyMap()) {
-    enum class Page { LETTERS, NUMBERS, SYMBOLS }
+    enum class Page { LETTERS, NUMBERS, SYMBOLS, NUMPAD, NUMPAD_SYMBOLS }
 
     /** [base]: the plain, unfitted cell, gaps included; [middle]: where taps are expected. */
     class Cell(val key: Key, val left: Double, val top: Double, val right: Double, val bottom: Double, val middle: Pt) {
@@ -66,13 +66,28 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
         val letters = page == Page.LETTERS
         val left = listOf(Key.Page(if (letters) Page.NUMBERS else Page.LETTERS) to 1.4, Key.Hangul to 1.3)
         val plan: List<List<Pair<Key, Double>>> = when (page) {               // widths in letter cells
+            Page.NUMPAD -> listOf(
+                chars("123", 2.5) + (Key.Delete to 2.5),
+                chars("456", 2.5) + (Key.Space to 2.5),
+                chars("789", 2.5) + (Key.Page(Page.NUMPAD_SYMBOLS) to 2.5),
+                chars("*0#", 2.5) + (Key.Enter to 2.5),
+            )
+            Page.NUMPAD_SYMBOLS -> listOf(
+                chars("+-.", 2.5) + (Key.Delete to 2.5),
+                chars(",/:", 2.5) + (Key.Space to 2.5),
+                chars("()~", 2.5) + (Key.Page(Page.NUMPAD) to 2.5),
+                listOf(Key.Page(Page.LETTERS) to 2.5, Key.Char('0') to 2.5, Key.Char('=') to 2.5, Key.Enter to 2.5),
+            )
             Page.LETTERS -> listOf(chars("qwertyuiop"), chars("asdfghjkl"),
-                                   listOf(Key.Shift to 1.5) + chars("zxcvbnm") + (Key.Delete to 1.5))
+                                   listOf(Key.Shift to 1.5) + chars("zxcvbnm") + (Key.Delete to 1.5)) +
+                            listOf(left + (Key.Space to 10 - 2.8 - left.sumOf { it.second }) + (Key.Period to 1.0) + (Key.Enter to 1.8))
             Page.NUMBERS -> listOf(chars("1234567890"), chars("%₩=&·*-+<>"), chars("@#:;^♡_/()"),
-                                   listOf(Key.Page(Page.SYMBOLS) to 1.5) + chars("'\"~.,!?") + (Key.Delete to 1.5))
+                                   listOf(Key.Page(Page.SYMBOLS) to 1.5) + chars("'\"~.,!?") + (Key.Delete to 1.5)) +
+                            listOf(left + (Key.Space to 10 - 2.8 - left.sumOf { it.second }) + (Key.Period to 1.0) + (Key.Enter to 1.8))
             Page.SYMBOLS -> listOf(chars("1234567890"), chars("[]{}\$€£¥\\|"), chars("`¡¿§°•☆★※…"),
-                                   listOf(Key.Page(Page.NUMBERS) to 1.5) + chars("'\"~.,!?") + (Key.Delete to 1.5))
-        } + listOf(left + (Key.Space to 10 - 2.8 - left.sumOf { it.second }) + (Key.Period to 1.0) + (Key.Enter to 1.8))
+                                   listOf(Key.Page(Page.NUMBERS) to 1.5) + chars("'\"~.,!?") + (Key.Delete to 1.5)) +
+                            listOf(left + (Key.Space to 10 - 2.8 - left.sumOf { it.second }) + (Key.Period to 1.0) + (Key.Enter to 1.8))
+        }
         unitHeight = height / plan.size
         val gapY = if (plan.size > 4) GAP_Y_COMPACT else GAP_Y
 

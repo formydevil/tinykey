@@ -183,11 +183,20 @@ class KeyLayoutTest {
     }
 
     @Test fun bottomRowMergesGlobeIntoHangulAndPlacesPeriodLeftOfEnter() {
-        for (page in KeyLayout.Page.entries) {
+        for (page in listOf(KeyLayout.Page.LETTERS, KeyLayout.Page.NUMBERS, KeyLayout.Page.SYMBOLS)) {
             val bottom = KeyLayout(page, 390.0, 208.0, globe = true).rows.last().map { it.key }
             assertFalse(Key.Globe in bottom)
             assertEquals(listOf(Key.Hangul, Key.Space, Key.Period, Key.Enter), bottom.drop(1))
         }
+    }
+
+    @Test fun numpadMatchesFourByFourNaverKeypad() {
+        val layout = KeyLayout(KeyLayout.Page.NUMPAD, 390.0, 208.0, globe = true)
+        assertEquals(4, layout.rows.size)
+        assertEquals(listOf(Key.Char('1'), Key.Char('2'), Key.Char('3'), Key.Delete), layout.rows[0].map { it.key })
+        assertEquals(listOf(Key.Char('4'), Key.Char('5'), Key.Char('6'), Key.Space), layout.rows[1].map { it.key })
+        assertEquals(listOf(Key.Char('7'), Key.Char('8'), Key.Char('9'), Key.Page(KeyLayout.Page.NUMPAD_SYMBOLS)), layout.rows[2].map { it.key })
+        assertEquals(listOf(Key.Char('*'), Key.Char('0'), Key.Char('#'), Key.Enter), layout.rows[3].map { it.key })
     }
 }
 

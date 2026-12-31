@@ -213,8 +213,9 @@ class LetterBoard(context: Context) : View(context) {
         }
         is Key.Page -> when (key.page) {
             KeyLayout.Page.LETTERS -> if (look.hangul) "가나다" else "ABC"
-            KeyLayout.Page.NUMBERS -> "123"
+            KeyLayout.Page.NUMBERS, KeyLayout.Page.NUMPAD -> "123"
             KeyLayout.Page.SYMBOLS -> "#+="
+            KeyLayout.Page.NUMPAD_SYMBOLS -> "+.-"
         }
         is Key.Hangul -> "한/영"
         is Key.Space -> if (look.hangul) "스페이스" else "space"
@@ -238,13 +239,17 @@ class LetterBoard(context: Context) : View(context) {
         val palette = Palette.of(look.dark)
         c.save()
         c.scale(density, density)
+        val numpad = look.page == KeyLayout.Page.NUMPAD || look.page == KeyLayout.Page.NUMPAD_SYMBOLS
         for (cell in layout.rows.flatten()) {
             val key = cell.key
             val down = presses.any { it.key == key }
             var fill = palette.special
             var ink = palette.label
             when {
-                key is Key.Char -> { fill = palette.key; if (key.c == look.target && look.target != null) { fill = Theme.MINT; ink = Theme.INK } }
+                key is Key.Char -> {
+                    fill = if (numpad && down) palette.special else palette.key
+                    if (key.c == look.target && look.target != null) { fill = Theme.MINT; ink = Theme.INK }
+                }
                 key is Key.Space || key is Key.Period -> fill = if (down) palette.special else palette.key
                 key is Key.Shift && look.shift != Typer.Shift.OFF -> { fill = if (look.dark) Color.WHITE else palette.key; ink = Color.BLACK }
                 key is Key.Enter && look.returnLabel != null -> { fill = if (down) Theme.BLUE.alpha(0.7) else Theme.BLUE; ink = Color.WHITE }
@@ -263,7 +268,12 @@ class LetterBoard(context: Context) : View(context) {
             val compact = layout.rows.size > 4
             val s = title(key)
             if (s != null) {
-                write(c, s, x, y, if (key is Key.Char || key is Key.Period) (if (compact) 20f else 23f) else (if (compact) 14f else 15f), ink, key is Key.Enter)
+                val size = when {
+                    numpad && key is Key.Char -> 26f
+                    key is Key.Char || key is Key.Period -> if (compact) 20f else 23f
+                    else -> if (compact) 14f else 15f
+                }
+                write(c, s, x, y, size, ink, key is Key.Enter)
                 if (key == Key.Hangul && look.globe) {
                     paint.color = ink.alpha(0.45)
                     val rx = cell.corners[1].x.toFloat() - 6f
@@ -293,7 +303,7 @@ class LetterBoard(context: Context) : View(context) {
 
     /** The enlarged letter above the finger. It reaches over what is above the board. */
     private fun bubble(c: Canvas, key: Key.Char) {
-        if (look.secret) return
+        if (look.secret || look.page == KeyLayout.Page.NUMPAD || look.page == KeyLayout.Page.NUMPAD_SYMBOLS) return
         val cell = layout.cell(key) ?: return
         val left = (cell.middle.x - 25).coerceIn(2.0, layout.width - 52).toFloat()
         val top = maxOf(-ABOVE, cell.corners[0].y.toFloat() - 56)

@@ -35,6 +35,7 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     private var secret = false                // a password, or a field that asks not to be remembered
     private var offsets = emptyMap<Char, Pt>()
     private var panel = KeyboardFace.Panel.KEYS
+    private var lastDigits = false
     private var suggestionsDismissed = false
     private var chainedSuggestions = emptyList<Suggestion>()
     private var typedInEditor = false
@@ -126,12 +127,16 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         super.onStartInputView(attribute, restarting)
         syncClipboard()
         talk.hold(Store.keepMic)
+        val digits = attribute.inputType and InputType.TYPE_MASK_CLASS in DIGITS
         if (!restarting) {
             panel = KeyboardFace.Panel.KEYS
             suggestionsDismissed = false
             chainedSuggestions = emptyList()
             offsets = if (Store.fitKeys) Store.touchFit.offsets() else emptyMap()    // the keys only move between two appearances
-            face?.open(if (attribute.inputType and InputType.TYPE_MASK_CLASS in DIGITS) KeyLayout.Page.NUMBERS else KeyLayout.Page.LETTERS)
+        }
+        if (!restarting || digits != lastDigits) {
+            lastDigits = digits
+            face?.open(if (digits) KeyLayout.Page.NUMPAD else KeyLayout.Page.LETTERS)
         }
         refresh()
     }

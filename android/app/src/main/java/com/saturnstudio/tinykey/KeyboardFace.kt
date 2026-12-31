@@ -131,7 +131,10 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
     private val board = LetterBoard(context).also { b ->
         b.onKey = { key, at ->
             if (key is Key.Page) { page = key.page; refreshBoard() } else {
-                if ((key == Key.Space || key == Key.Hangul) && page != KeyLayout.Page.LETTERS) { page = KeyLayout.Page.LETTERS; refreshBoard() }
+                if ((key == Key.Space || key == Key.Hangul) && (page == KeyLayout.Page.NUMBERS || page == KeyLayout.Page.SYMBOLS)) {
+                    page = KeyLayout.Page.LETTERS
+                    refreshBoard()
+                }
                 actions.key(key, at)
             }
         }
