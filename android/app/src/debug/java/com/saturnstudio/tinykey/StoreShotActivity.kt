@@ -104,7 +104,7 @@ private fun StoreShot(page: Int, app: AppState) = Box(Modifier.fillMaxSize().cli
                 FeatureRow(R.drawable.ic_keyboard, "무엇을 쳤는지 저장하지 않아요", "키를 맞추려고 누른 자리의 평균만 남겨요. 비밀번호 칸에서는 그것도 하지 않아요.")
             }
         }
-        3 -> typing(KeyboardFace.Look(letters = true, returnLabel = "보내기", offsets = fitted().offsets()), 264) {
+        3 -> typing(KeyboardFace.Look(letters = true, returnLabel = "보내기", offsets = fitted().offsets()), 296) {
             Bubble("토요일에 한강 갈래?", true)
             Bubble("좋아! 몇 시에?", false)
             Field("두 시쯤 어때")

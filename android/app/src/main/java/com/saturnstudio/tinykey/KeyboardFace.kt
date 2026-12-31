@@ -191,7 +191,7 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val sideways = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val h = if (look?.letters != true) (if (sideways) 190 else 226) else if (sideways) 208 else 264
+        val h = if (look?.letters != true) (if (sideways) 190 else 226) else if (sideways) 232 else 296
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(dp(h).toInt() + headroom + bottomInset, MeasureSpec.EXACTLY))
     }
 

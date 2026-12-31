@@ -60,6 +60,8 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
     val unitWidth = width / 10                    // one letter cell
     val unitHeight: Double
     val rows: List<List<Cell>>
+    private val rowY: DoubleArray
+    private val movableEdges = if (page == Page.LETTERS) setOf(2, 3) else emptySet()
 
     init {
         fun chars(s: String, w: Double = 1.0) = s.map { Key.Char(it) to w }
@@ -78,7 +80,7 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
                 chars("()~", 2.5) + (Key.Page(Page.NUMPAD) to 2.5),
                 listOf(Key.Page(Page.LETTERS) to 2.5, Key.Char('0') to 2.5, Key.Char('=') to 2.5, Key.Enter to 2.5),
             )
-            Page.LETTERS -> listOf(chars("qwertyuiop"), chars("asdfghjkl"),
+            Page.LETTERS -> listOf(chars("1234567890"), chars("qwertyuiop"), chars("asdfghjkl"),
                                    listOf(Key.Shift to 1.5) + chars("zxcvbnm") + (Key.Delete to 1.5)) +
                             listOf(left + (Key.Space to 10 - 2.8 - left.sumOf { it.second }) + (Key.Period to 1.0) + (Key.Enter to 1.8))
             Page.NUMBERS -> listOf(chars("1234567890"), chars("%₩=&·*-+<>"), chars("@#:;^♡_/()"),
@@ -88,22 +90,33 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
                                    listOf(Key.Page(Page.NUMBERS) to 1.5) + chars("'\"~.,!?") + (Key.Delete to 1.5)) +
                             listOf(left + (Key.Space to 10 - 2.8 - left.sumOf { it.second }) + (Key.Period to 1.0) + (Key.Enter to 1.8))
         }
-        unitHeight = height / plan.size
-        val gapY = if (plan.size > 4) GAP_Y_COMPACT else GAP_Y
+        val rowWeights = when (page) {
+            Page.LETTERS, Page.NUMBERS, Page.SYMBOLS -> listOf(0.76, 1.0, 1.0, 1.0, 1.0)
+            else -> List(plan.size) { 1.0 }
+        }
+        unitHeight = height / rowWeights.sum()
+        rowY = DoubleArray(plan.size + 1)
+        for (r in plan.indices) rowY[r + 1] = rowY[r] + rowWeights[r] * unitHeight
 
         rows = plan.mapIndexed { r, row ->
             var x = (10 - row.sumOf { it.second }) / 2 * unitWidth
+            val top = rowY[r]
+            val bottom = rowY[r + 1]
+            val h = bottom - top
             row.map { (key, w) ->
                 val from = x
                 x += w * unitWidth
-                val o = (key as? Key.Char)?.takeIf { letters }?.let { offsets[it.c] } ?: Pt()
-                Cell(key, from, r * unitHeight, x, (r + 1) * unitHeight,
-                     Pt((from + x) / 2 + o.x * unitWidth, (r + 0.5) * unitHeight + o.y * unitHeight))
+                val o = (key as? Key.Char)?.takeIf { letters && it.c in 'a'..'z' }?.let { offsets[it.c] } ?: Pt()
+                Cell(key, from, top, x, bottom,
+                     Pt((from + x) / 2 + o.x * unitWidth, (top + bottom) / 2 + o.y * h))
             }
         }
-        for (r in rows.indices) for (i in rows[r].indices) {
-            rows[r][i].corners = listOf(corner(r, i, top = true, right = false, GAP_X, gapY), corner(r, i, top = true, right = true, -GAP_X, gapY),
-                                        corner(r, i, top = false, right = true, -GAP_X, -gapY), corner(r, i, top = false, right = false, GAP_X, -gapY))
+        for (r in rows.indices) {
+            val gy = if (rowWeights[r] < 0.9) GAP_Y_SLIM else GAP_Y
+            for (i in rows[r].indices) {
+                rows[r][i].corners = listOf(corner(r, i, top = true, right = false, GAP_X, gy), corner(r, i, top = true, right = true, -GAP_X, gy),
+                                            corner(r, i, top = false, right = true, -GAP_X, -gy), corner(r, i, top = false, right = false, GAP_X, -gy))
+            }
         }
     }
 
@@ -121,8 +134,8 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
 
     /** The border above row r at x: halfway between the expected taps of the rows on both sides. */
     private fun edge(r: Int, x: Double): Double {
-        val y = r * unitHeight
-        if (r != 1 && r != 2) return y            // the outer edge, and the bottom row, stay put
+        val y = rowY[r]
+        if (r !in movableEdges) return y          // outer edges, number row, and bottom row stay put
         return y + (shift(r - 1, x) + shift(r, x)) / 2
     }
 
@@ -158,7 +171,7 @@ class KeyLayout(page: Page, val width: Double, val height: Double, globe: Boolea
 
     private companion object {
         const val GAP_X = 3.0
-        const val GAP_Y = 5.0
-        const val GAP_Y_COMPACT = 3.5
+        const val GAP_Y = 4.5
+        const val GAP_Y_SLIM = 3.0
     }
 }

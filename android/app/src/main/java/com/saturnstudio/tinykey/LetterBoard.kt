@@ -243,9 +243,11 @@ class LetterBoard(context: Context) : View(context) {
         for (cell in layout.rows.flatten()) {
             val key = cell.key
             val down = presses.any { it.key == key }
+            val numberRow = !numpad && key is Key.Char && key.c in '0'..'9'
             var fill = palette.special
             var ink = palette.label
             when {
+                numberRow -> fill = if (down) palette.key else palette.special
                 key is Key.Char -> {
                     fill = if (numpad && down) palette.special else palette.key
                     if (key.c == look.target && look.target != null) { fill = Theme.MINT; ink = Theme.INK }
@@ -265,13 +267,14 @@ class LetterBoard(context: Context) : View(context) {
             if (cursorX != null) continue                // a blank board while it moves the cursor
             val x = (cell.corners.sumOf { it.x } / 4).toFloat()
             val y = (cell.corners.sumOf { it.y } / 4).toFloat()
-            val compact = layout.rows.size > 4
             val s = title(key)
             if (s != null) {
                 val size = when {
                     numpad && key is Key.Char -> 26f
-                    key is Key.Char || key is Key.Period -> if (compact) 20f else 23f
-                    else -> if (compact) 14f else 15f
+                    numberRow -> 18f
+                    look.page != KeyLayout.Page.LETTERS && key is Key.Char -> 20f
+                    key is Key.Char || key is Key.Period -> 23f
+                    else -> 15f
                 }
                 write(c, s, x, y, size, ink, key is Key.Enter)
                 if (key == Key.Hangul && look.globe) {
@@ -282,7 +285,7 @@ class LetterBoard(context: Context) : View(context) {
                 }
             } else {
                 val id = icon(key)
-                val half = if (compact) 10f else 11.5f
+                val half = 11.5f
                 icons.getOrPut(id) { context.getDrawable(id)?.mutate() }?.apply {
                     setTint(ink)
                     setBounds((x - half).toInt(), (y - half).toInt(), (x + half).toInt(), (y + half).toInt())

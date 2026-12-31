@@ -92,7 +92,7 @@ fun FitPractice(onboarding: Boolean = false, leave: () -> Unit) {
             }
             // As wide and as high on the screen as the real keyboard, so that the thumbs reach the same way.
             Box(Modifier.fillMaxWidth().background(Color(0xFF2B2B2B)).navigationBarsPadding().padding(top = 8.dp, bottom = 2.dp)) {
-                AndroidView(factory = { LetterBoard(it) }, modifier = Modifier.fillMaxWidth().height(212.dp)) { board ->
+                AndroidView(factory = { LetterBoard(it) }, modifier = Modifier.fillMaxWidth().height(244.dp)) { board ->
                     board.look = LetterBoard.Look(hangul = current.hangul, target = if (finished) null else current.keys[done].key)
                     board.fit(if (finished) fit.offsets() else emptyMap())
                     board.onKey = { key, at ->
