@@ -73,6 +73,22 @@ object Hangul {
 
     private val split = pairs.entries.associate { (k, v) -> v to k }
 
+    /** Constituent jamo of a single Hangul syllable (splitting compound vowels and finals). */
+    fun splitSyllable(c: Char): List<Char> {
+        if (c !in '가'..'힣') return emptyList()
+        val out = mutableListOf<Char>()
+        fun add(j: Char) {
+            val s = split[j]
+            if (s != null) s.forEach(out::add) else out += j
+        }
+        val n = c.code - 0xAC00
+        add(CHO[n / 588])
+        add(JUNG[n % 588 / 28])
+        val tail = JONG[n % 28]
+        if (tail != ' ') add(tail)
+        return out
+    }
+
     /** Breaks Hangul syllables and compound jamo into a flat lowercase stream for real-time prefix matching. */
     fun decompose(text: String): String = buildString(text.length * 3) {
         fun emit(c: Char) {

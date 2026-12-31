@@ -274,6 +274,15 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         refresh()
     }
 
+    override fun deleteRepeat(word: Boolean) {
+        feel(Talk.Feel.TICK)
+        getSystemService(AudioManager::class.java).playSoundEffect(AudioManager.FX_KEYPRESS_DELETE)
+        suggestionsDismissed = false
+        chainedSuggestions = emptyList()
+        if (word) typer.backspaceWord() else typer.backspaceChar()
+        refresh()
+    }
+
     private val action get() = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) EditorInfo.IME_ACTION_NONE
                                else info.imeOptions and EditorInfo.IME_MASK_ACTION
 
@@ -432,6 +441,7 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     /** The text field in the app being typed into. */
     private inner class Field : TypingTarget {
         override val before get() = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString()
+        override val hasSelection get() = info.inputType == InputType.TYPE_NULL || anchor != cursor
         override fun insert(text: String) { currentInputConnection?.commitText(text, 1) }
         override fun compose(done: String, open: String) {
             val c = currentInputConnection ?: return
@@ -442,12 +452,26 @@ class KeyboardService : InputMethodService(), KeyboardActions {
             c.endBatchEdit()
         }
         override fun finishComposing() { currentInputConnection?.finishComposingText() }
+        override fun replaceLastComposing(open: String) {
+            val c = currentInputConnection ?: return
+            c.beginBatchEdit()
+            c.deleteSurroundingText(1, 0)
+            c.setComposingText(open, 1)
+            c.endBatchEdit()
+        }
         /** Not with a key press where it can be helped: that takes another way to the app, and may arrive after the next letter. */
         override fun deleteBackward() {
-            val text = if (info.inputType == InputType.TYPE_NULL || anchor != cursor) null else before
+            val text = if (hasSelection) null else before
             if (text.isNullOrEmpty()) { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL); return }
             val whole = BreakIterator.getCharacterInstance().apply { setText(text); last() }     // an emoji can be many characters
             currentInputConnection?.deleteSurroundingText(text.length - whole.previous(), 0)
+        }
+        override fun deleteWord() {
+            val text = if (hasSelection) null else before
+            if (text.isNullOrEmpty()) { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL); return }
+            val count = Typer.wordDeleteCount(text)
+            if (count <= 0) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            else currentInputConnection?.deleteSurroundingText(count, 0)
         }
         override fun replaceLast(text: String) {
             val c = currentInputConnection ?: return

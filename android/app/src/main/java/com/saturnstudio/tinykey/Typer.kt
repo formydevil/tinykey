@@ -6,6 +6,7 @@ import kotlin.math.abs
 interface TypingTarget {
     /** Text before the cursor, the open syllable included, if the app tells. */
     val before: String?
+    val hasSelection: Boolean get() = false
 
     fun insert(text: String)
 
@@ -16,6 +17,19 @@ interface TypingTarget {
     fun finishComposing()
 
     fun deleteBackward()
+
+    /** Deletes the last committed character and opens [open] as composing text. */
+    fun replaceLastComposing(open: String) {
+        deleteBackward()
+        compose("", open)
+    }
+
+    /** Deletes one whole word before the cursor. */
+    fun deleteWord() {
+        finishComposing()
+        val n = Typer.wordDeleteCount(before ?: "")
+        if (n <= 0) deleteBackward() else repeat(n) { deleteBackward() }
+    }
 
     /** Puts [text] in the place of the last character. */
     fun replaceLast(text: String)
@@ -99,9 +113,40 @@ class Typer(private val target: TypingTarget, private val now: () -> Long = { Sy
         if (jamo.isNotEmpty()) {
             write(jamo.dropLast(1))
         } else {
-            target.deleteBackward()
-            editedAt = now()
+            val last = if (target.hasSelection) null else target.before?.lastOrNull()
+            val parts = if (last != null) Hangul.splitSyllable(last) else emptyList()
+            if (parts.size > 1) {
+                val next = parts.dropLast(1)
+                val open = Hangul.syllables(next).single().text.toString()
+                target.replaceLastComposing(open)
+                jamo = next
+                composed = open
+                editedAt = now()
+            } else {
+                target.deleteBackward()
+                editedAt = now()
+            }
         }
+        updateCapitals()
+    }
+
+    /** Deletes one whole character/syllable while holding backspace. */
+    fun backspaceChar() {
+        regretted = null
+        lastTap = null
+        finish()
+        target.deleteBackward()
+        editedAt = now()
+        updateCapitals()
+    }
+
+    /** Deletes one whole word while holding backspace past the acceleration threshold. */
+    fun backspaceWord() {
+        regretted = null
+        lastTap = null
+        finish()
+        target.deleteWord()
+        editedAt = now()
         updateCapitals()
     }
 
@@ -217,11 +262,22 @@ class Typer(private val target: TypingTarget, private val now: () -> Long = { Sy
         fitChanged = true
     }
 
-    private companion object {
-        const val LONG_AGO = Long.MIN_VALUE / 2
+    companion object {
+        private const val LONG_AGO = Long.MIN_VALUE / 2
+
+        /** How many chars before cursor a single word-delete removes (skips trailing spaces, then removes one word; stops at newline). */
+        fun wordDeleteCount(before: String): Int {
+            if (before.isEmpty()) return 0
+            var i = before.length
+            if (before[i - 1] == '\n') return 1
+            while (i > 0 && before[i - 1].isWhitespace() && before[i - 1] != '\n') i--
+            if (i == 0 || before[i - 1] == '\n') return before.length - i
+            while (i > 0 && !before[i - 1].isWhitespace()) i--
+            return before.length - i
+        }
 
         /** From one letter key to another, in key sizes. */
-        fun step(a: Char, b: Char): Pt? {
+        private fun step(a: Char, b: Char): Pt? {
             fun place(c: Char): Pt? {
                 listOf("qwertyuiop" to 0.0, "asdfghjkl" to 0.5, "zxcvbnm" to 1.5).forEachIndexed { y, (row, x0) ->
                     val i = row.indexOf(c)

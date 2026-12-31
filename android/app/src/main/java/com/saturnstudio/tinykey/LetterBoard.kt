@@ -39,6 +39,7 @@ class LetterBoard(context: Context) : View(context) {
 
     /** The key, and for a letter where in it the finger landed (key sizes from its middle; null after sliding). */
     var onKey: (Key, Pt?) -> Unit = { _, _ -> }
+    var onDeleteRepeat: (word: Boolean) -> Unit = {}
     var onCursor: (Int) -> Unit = {}
     var onHangulHeld: () -> Unit = {}
     var onShiftHeld: () -> Unit = {}
@@ -133,7 +134,7 @@ class LetterBoard(context: Context) : View(context) {
         val press = Press(finger, cell.key, p, p.x)
         presses += press
         when (cell.key) {
-            is Key.Delete -> { onKey(cell.key, null); repeatDelete(400) }
+            is Key.Delete -> { onKey(cell.key, null); repeatDelete(400, 0) }
             is Key.Space -> after(350) { if (press in presses) { cursorX = press.x; invalidate() } }
             is Key.Hangul -> after(450) { if (presses.remove(press)) { onHangulHeld(); invalidate() } }
             is Key.Globe -> after(500) { if (presses.remove(press)) { onHangulHeld(); invalidate() } }
@@ -188,8 +189,19 @@ class LetterBoard(context: Context) : View(context) {
         onKey(press.key, if (press.slid || !fitting) null else layout.distance(press.start, cell))
     }
 
-    private fun repeatDelete(delay: Long): Unit = after(delay) {
-        if (presses.any { it.key == Key.Delete }) { onKey(Key.Delete, null); repeatDelete(60) }
+    private fun repeatDelete(delay: Long, step: Int): Unit = after(delay) {
+        if (presses.any { it.key == Key.Delete }) {
+            val word = step >= 7
+            onDeleteRepeat(word)
+            val nextDelay = when {
+                step < 2 -> 75L
+                step < 4 -> 60L
+                step < 7 -> 50L
+                step < 9 -> 115L
+                else -> 85L
+            }
+            repeatDelete(nextDelay, step + 1)
+        }
     }
 
     private fun after(ms: Long, then: () -> Unit) {

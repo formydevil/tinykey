@@ -29,6 +29,7 @@ interface KeyboardActions {
     fun chooseKeyboard()
     fun showLetters(on: Boolean)
     fun key(key: Key, at: Pt?)
+    fun deleteRepeat(word: Boolean)
     fun lockShift()
     fun moveCursor(steps: Int)
     fun togglePanel(panel: KeyboardFace.Panel)
@@ -138,6 +139,7 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
                 actions.key(key, at)
             }
         }
+        b.onDeleteRepeat = { actions.deleteRepeat(it) }
         b.onCursor = { actions.moveCursor(it) }
         b.onHangulHeld = { actions.nextKeyboard() }
         b.onShiftHeld = { actions.lockShift() }

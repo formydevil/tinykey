@@ -44,7 +44,48 @@ class TypingTest {
     @Test fun looseJamo() = assertEquals("ㅋㅋ큐ㅠ ㅋㅋㅋ", typed("zzzbb zzz"))
     @Test fun backspaceTakesOneJamo() = assertEquals("가", typed("rksk<<"))
     @Test fun backspaceTakesApartTheOpenSyllable() = assertEquals("", typed("rkq<<<"))
-    @Test fun backspaceTakesWholeFinishedSyllables() = assertEquals("한", typed("gksrmf <<"))
+    @Test fun backspaceDecomposesCommittedSyllablesByJamo() {
+        assertEquals("한그", typed("gksrmf <<"))
+        assertEquals("한", typed("<<"))
+        assertEquals("하", typed("<"))
+        assertEquals("ㅎ", typed("<"))
+        assertEquals("", typed("<"))
+    }
+
+    @Test fun backspaceResumesComposingOnCommittedSyllable() {
+        assertEquals("안념", typed("dkssud<a"))
+        assertEquals("달", typed(" ekfr <<").substringAfterLast(' '))
+        assertEquals("닭", typed("r").substringAfterLast(' '))
+    }
+
+    @Test fun everyHangulSyllableSplitsSafelyOnBackspace() {
+        for (c in '가'..'힣') {
+            val parts = Hangul.splitSyllable(c)
+            assertTrue(parts.size >= 2)
+            assertEquals(1, Hangul.syllables(parts.dropLast(1)).size)
+        }
+    }
+
+    @Test fun acceleratedWordDeleteRemovesWordByWord() {
+        field.text.append("서울시 강남구 자곡로11길 11")
+        typer.backspaceWord()
+        assertEquals("서울시 강남구 자곡로11길 ", field.before)
+        typer.backspaceWord()
+        assertEquals("서울시 강남구 ", field.before)
+        typer.backspaceWord()
+        assertEquals("서울시 ", field.before)
+        typer.backspaceWord()
+        assertEquals("", field.before)
+    }
+
+    @Test fun wordDeleteStopsAtNewline() {
+        field.text.append("첫째 줄\n둘째")
+        typer.backspaceWord()
+        assertEquals("첫째 줄\n", field.before)
+        typer.backspaceWord()
+        assertEquals("첫째 줄", field.before)
+    }
+
     @Test fun typesOnAfterEmptying() = assertEquals("나", typed("rk<<sk"))
 
     @Test fun everySyllableRoundTrips() {
