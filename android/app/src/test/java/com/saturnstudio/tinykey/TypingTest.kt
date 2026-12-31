@@ -211,6 +211,61 @@ class MemoStoreTest {
     }
 }
 
+class WordMemoryTest {
+    @Test fun decomposesKoreanSyllablesAndCompoundJamo() {
+        assertEquals("ㅈㅏㄱㅗㄱㄹㅗ11ㄱㅣㄹ", Hangul.decompose("자곡로11길"))
+        assertEquals("ㅈㅏㄱ", Hangul.decompose("작"))
+        assertEquals("ㅈㅏㄱㅗㄱㄹ", Hangul.decompose("자곡ㄹ"))
+        assertEquals("ㅇㅜㅓㄴ", Hangul.decompose("원"))
+        assertEquals("ㄷㅏㄹㄱ", Hangul.decompose("닭"))
+        assertEquals("github", Hangul.decompose("GitHub"))
+    }
+
+    @Test fun matchesKoreanJamoPrefixInRealTimeAndPredictsNextWord() {
+        var state = WordMemory.Snapshot()
+        state = WordMemory.learnBefore(state, "자곡로11길", now = 1000)
+        state = WordMemory.learnBefore(state, "자곡로11길 11", now = 2000)
+
+        for (prefix in listOf("자", "작", "자고", "자곡", "자곡ㄹ", "자곡로")) {
+            val s = WordMemory.suggest(state, prefix, now = 3000)
+            assertEquals("Failed on $prefix", "자곡로11길", s.firstOrNull()?.text)
+            assertEquals(prefix.length, s.first().replaceLength)
+        }
+
+        // Next-word prediction after space
+        val next = WordMemory.suggest(state, "자곡로11길 ", now = 3000)
+        assertEquals("11", next.firstOrNull()?.text)
+        assertEquals(0, next.first().replaceLength)
+        assertFalse(next.first().prependSpace)
+
+        // Immediate chained next-word prediction right after accepting "자곡로11길" (auto-prepends space!)
+        val chained = WordMemory.suggestNextAfterAccepted(state, "자곡로11길", now = 3000)
+        assertEquals("11", chained.firstOrNull()?.text)
+        assertEquals(0, chained.first().replaceLength)
+        assertTrue(chained.first().prependSpace)
+
+        // Contextual 1-char completion after prev word
+        val ctx = WordMemory.suggest(state, "자곡로11길 1", now = 3000)
+        assertEquals("11", ctx.firstOrNull()?.text)
+        assertEquals(1, ctx.first().replaceLength)
+    }
+
+    @Test fun bulkImportSavedMemosAndForgetWorkTogether() {
+        val (imported, count) = WordMemory.bulkAdd(WordMemory.Snapshot(), "자곡로11길 11\n강남역\n  \n", now = 1000)
+        assertEquals(2, count)
+        val memos = listOf(MemoItem("자곡로3길21"))
+
+        val hits = WordMemory.suggest(imported, "자곡로", memos = memos, now = 2000).map { it.text }
+        assertTrue("자곡로11길 11" in hits)
+        assertTrue("자곡로11길" in hits)
+        assertTrue("자곡로3길21" in hits)
+
+        val forgotten = WordMemory.forget(imported, "자곡로11길")
+        assertFalse(forgotten.words.any { it.text == "자곡로11길" })
+        assertFalse(forgotten.nexts.any { it.prev == "자곡로11길" || it.next == "자곡로11길" })
+    }
+}
+
 class ClipboardTest {
     @Test fun addsNewestFirstAndDeduplicates() {
         var list = emptyList<ClipItem>()

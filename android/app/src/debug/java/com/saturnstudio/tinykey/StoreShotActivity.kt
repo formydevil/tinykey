@@ -187,6 +187,9 @@ private object Idle : KeyboardActions {
     override fun deleteClip(item: ClipItem) {}
     override fun clearClips() {}
     override fun openMemoManager() {}
+    override fun acceptSuggestion(s: Suggestion) {}
+    override fun forgetSuggestion(s: Suggestion) {}
+    override fun dismissSuggestions() {}
 }
 
 @Composable

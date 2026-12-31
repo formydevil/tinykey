@@ -47,11 +47,13 @@ object Store {
     private lateinit var historyFile: AtomicFile
     private lateinit var clipboardFile: AtomicFile
     private lateinit var memosFile: AtomicFile
+    private lateinit var wordsFile: AtomicFile
     private val writer = Executors.newSingleThreadExecutor()
 
     private var langState by mutableStateOf(Lang.AUTO)
     private var saveHistoryState by mutableStateOf(true)
     private var fitKeysState by mutableStateOf(true)
+    private var learnWordsState by mutableStateOf(true)
     private var touchFitState by mutableStateOf(TouchFit())
 
     var history by mutableStateOf(listOf<Dictation>())
@@ -59,6 +61,10 @@ object Store {
     var clips by mutableStateOf(listOf<ClipItem>())
         private set
     var memos by mutableStateOf(listOf<MemoItem>())
+        private set
+    var words by mutableStateOf(listOf<WordEntry>())
+        private set
+    var nextWords by mutableStateOf(listOf<NextEntry>())
         private set
     var lastResult by mutableStateOf<Dictation?>(null)
         private set
@@ -73,13 +79,18 @@ object Store {
         historyFile = AtomicFile(File(context.filesDir, "history.json"))
         clipboardFile = AtomicFile(File(context.filesDir, "clipboard.json"))
         memosFile = AtomicFile(File(context.filesDir, "memos.json"))
+        wordsFile = AtomicFile(File(context.filesDir, "words.json"))
         langState = Lang.entries.firstOrNull { it.code == prefs.getString("lang", null) } ?: Lang.AUTO
         saveHistoryState = prefs.getBoolean("saveHistory", true)
         fitKeysState = prefs.getBoolean("fitKeys", true)
+        learnWordsState = prefs.getBoolean("learnWords", true)
         touchFitState = readFit()
         history = readHistory()
         clips = readClips()
         memos = readMemos()
+        val loaded = readWords()
+        words = loaded.words
+        nextWords = loaded.nexts
     }
 
     // settings
@@ -100,6 +111,11 @@ object Store {
     var fitKeys: Boolean
         get() = fitKeysState
         set(v) { fitKeysState = v; prefs.edit().putBoolean("fitKeys", v).apply() }
+
+    /** Learns typed words locally for personal autocomplete. */
+    var learnWords: Boolean
+        get() = learnWordsState
+        set(v) { learnWordsState = v; prefs.edit().putBoolean("learnWords", v).apply() }
 
     /** The microphone stays open while the keyboard is there. */
     var keepMic by observedFlag("keepMic")
@@ -311,6 +327,86 @@ object Store {
             MemoItem(it.getString("text"), it.getLong("date"), it.getString("id"))
         }.take(MemoStore.LIMIT)
     }.getOrDefault(emptyList())
+
+    // learned words & autocomplete
+
+    private val wordSnapshot get() = WordMemory.Snapshot(words, nextWords)
+
+    fun suggestionsFor(before: String): List<Suggestion> =
+        WordMemory.suggest(wordSnapshot, before, memos)
+
+    fun nextSuggestionsAfter(accepted: String): List<Suggestion> =
+        WordMemory.suggestNextAfterAccepted(wordSnapshot, accepted, memos)
+
+    fun learnBefore(before: String) {
+        if (!learnWords || before.isBlank()) return
+        val next = WordMemory.learnBefore(wordSnapshot, before)
+        applyWords(next)
+    }
+
+    fun learnAccepted(prevWord: String?, text: String) {
+        if (!learnWords || text.isBlank()) return
+        val next = WordMemory.learnAccepted(wordSnapshot, prevWord, text)
+        applyWords(next)
+    }
+
+    fun bulkAddWords(raw: String): Int {
+        val (next, added) = WordMemory.bulkAdd(wordSnapshot, raw)
+        if (added > 0) applyWords(next)
+        return added
+    }
+
+    fun forgetWord(text: String) {
+        applyWords(WordMemory.forget(wordSnapshot, text))
+    }
+
+    fun clearWords() {
+        if (words.isEmpty() && nextWords.isEmpty()) return
+        words = emptyList()
+        nextWords = emptyList()
+        writeWords()
+    }
+
+    private fun applyWords(next: WordMemory.Snapshot) {
+        if (next.words == words && next.nexts == nextWords) return
+        words = next.words
+        nextWords = next.nexts
+        writeWords()
+    }
+
+    private fun writeWords() {
+        val ws = words
+        val ns = nextWords
+        writer.execute {
+            val root = JSONObject()
+            val wArr = JSONArray()
+            ws.forEach { wArr.put(JSONObject().put("t", it.text).put("c", it.count).put("d", it.lastUsed)) }
+            val nArr = JSONArray()
+            ns.forEach { nArr.put(JSONObject().put("p", it.prev).put("n", it.next).put("c", it.count).put("d", it.lastUsed)) }
+            root.put("words", wArr).put("nexts", nArr)
+            val out = wordsFile.startWrite()
+            try {
+                out.write(root.toString().toByteArray())
+                wordsFile.finishWrite(out)
+            } catch (e: Exception) {
+                wordsFile.failWrite(out)
+                log("writing the words failed: $e")
+            }
+        }
+    }
+
+    private fun readWords(): WordMemory.Snapshot = runCatching {
+        val root = JSONObject(String(wordsFile.readFully()))
+        val wArr = root.optJSONArray("words") ?: JSONArray()
+        val nArr = root.optJSONArray("nexts") ?: JSONArray()
+        val ws = (0 until wArr.length()).map { wArr.getJSONObject(it) }.map {
+            WordEntry(it.getString("t"), it.getInt("c"), it.getLong("d"))
+        }.take(WordMemory.WORD_LIMIT)
+        val ns = (0 until nArr.length()).map { nArr.getJSONObject(it) }.map {
+            NextEntry(it.getString("p"), it.getString("n"), it.getInt("c"), it.getLong("d"))
+        }.take(WordMemory.NEXT_LIMIT)
+        WordMemory.Snapshot(ws, ns)
+    }.getOrDefault(WordMemory.Snapshot())
 
     /** Times and errors for debugging; never what was said or typed. */
     fun log(message: String) { Log.i(TAG, message) }

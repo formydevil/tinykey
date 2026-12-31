@@ -37,6 +37,9 @@ interface KeyboardActions {
     fun deleteClip(item: ClipItem)
     fun clearClips()
     fun openMemoManager()
+    fun acceptSuggestion(s: Suggestion)
+    fun forgetSuggestion(s: Suggestion)
+    fun dismissSuggestions()
 }
 
 /** The keyboard: the big hold-to-talk button, or the letter keys below a slim one. */
@@ -64,6 +67,7 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
         val panel: Panel = Panel.KEYS,
         val clips: List<ClipItem> = emptyList(),
         val memos: List<MemoItem> = emptyList(),
+        val suggestions: List<Suggestion> = emptyList(),
     )
 
     private val palette = Palette.of(context.resources.configuration.isNight)
@@ -111,8 +115,19 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
 
     // the letters
     private val slimButton = TalkButton(context, compact = true).wired()
+    private val suggestionBar = SuggestionBar(context, palette).also { s ->
+        s.visibility = GONE
+        s.onAccept = { actions.acceptSuggestion(it) }
+        s.onForget = { actions.forgetSuggestion(it) }
+    }
+    private val dismissSuggestButton = key(R.drawable.ic_close, "추천 닫기") { actions.dismissSuggestions() }.apply {
+        radiusDp = 14f
+        raised = false
+        visibility = GONE
+    }
     private val clipboardButton = key(R.drawable.ic_clipboard, "클립보드") { actions.togglePanel(Panel.CLIPBOARD) }.apply { radiusDp = 14f; raised = false }
     private val memoButton = key(R.drawable.ic_memo, "자주 쓰는 메모") { actions.togglePanel(Panel.MEMO) }.apply { radiusDp = 14f; raised = false }
+    private val expandButton = key(R.drawable.ic_expand, "큰 말하기 버튼") { actions.showLetters(false) }.apply { radiusDp = 14f; raised = false }
     private val board = LetterBoard(context).also { b ->
         b.onKey = { key, at ->
             if (key is Key.Page) { page = key.page; refreshBoard() } else {
@@ -150,9 +165,11 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
         add(row(6) {
             setPadding(px(6), 0, px(6), 0)
             add(slimButton, 0, MATCH, 1f)
+            add(suggestionBar, 0, MATCH, 1f)
+            add(dismissSuggestButton, 36)
             add(clipboardButton, 40)
             add(memoButton, 40)
-            add(key(R.drawable.ic_expand, "큰 말하기 버튼") { actions.showLetters(false) }.apply { radiusDp = 14f; raised = false }, 40)
+            add(expandButton, 40)
         }, MATCH, 40)
         add(boardSlot, MATCH, 0, 1f)
     }
@@ -212,6 +229,22 @@ class KeyboardFace(context: Context, private val actions: KeyboardActions) : Fra
         if (new.panel == Panel.MEMO || old?.memos != new.memos) {
             memoBoard.show(new.memos)
         }
+        val showSuggest = new.panel == Panel.KEYS && new.talk.phase == Talk.Phase.IDLE && new.suggestions.isNotEmpty()
+        val wasSuggest = old != null && old.panel == Panel.KEYS && old.talk.phase == Talk.Phase.IDLE && old.suggestions.isNotEmpty()
+        if (old == null || showSuggest != wasSuggest) {
+            slimButton.iconOnly = showSuggest
+            (slimButton.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                lp.width = if (showSuggest) px(40) else 0
+                lp.weight = if (showSuggest) 0f else 1f
+                slimButton.layoutParams = lp
+            }
+            suggestionBar.visibility = if (showSuggest) VISIBLE else GONE
+            dismissSuggestButton.visibility = if (showSuggest) VISIBLE else GONE
+            clipboardButton.visibility = if (showSuggest) GONE else VISIBLE
+            memoButton.visibility = if (showSuggest) GONE else VISIBLE
+            expandButton.visibility = if (showSuggest) GONE else VISIBLE
+        }
+        if (showSuggest) suggestionBar.show(new.suggestions)
         refreshBoard()
     }
 

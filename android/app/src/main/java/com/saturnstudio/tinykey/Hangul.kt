@@ -70,4 +70,27 @@ object Hangul {
         return parts.flatMap { p -> pairs.entries.firstOrNull { it.value == p }?.key?.toList() ?: listOf(p) }
             .mapNotNull { p -> (plain.entries.firstOrNull { it.value == p } ?: shifted.entries.firstOrNull { it.value == p })?.key }
     }
+
+    private val split = pairs.entries.associate { (k, v) -> v to k }
+
+    /** Breaks Hangul syllables and compound jamo into a flat lowercase stream for real-time prefix matching. */
+    fun decompose(text: String): String = buildString(text.length * 3) {
+        fun emit(c: Char) {
+            val s = split[c]
+            if (s != null) append(s) else append(c)
+        }
+        for (c in text) {
+            if (c in '가'..'힣') {
+                val n = c.code - 0xAC00
+                emit(CHO[n / 588])
+                emit(JUNG[n % 588 / 28])
+                val tail = JONG[n % 28]
+                if (tail != ' ') emit(tail)
+            } else if (c in split) {
+                emit(c)
+            } else {
+                append(c.lowercaseChar())
+            }
+        }
+    }
 }

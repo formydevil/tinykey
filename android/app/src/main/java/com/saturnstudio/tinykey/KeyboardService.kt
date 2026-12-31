@@ -35,6 +35,9 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     private var secret = false                // a password, or a field that asks not to be remembered
     private var offsets = emptyMap<Char, Pt>()
     private var panel = KeyboardFace.Panel.KEYS
+    private var suggestionsDismissed = false
+    private var chainedSuggestions = emptyList<Suggestion>()
+    private var typedInEditor = false
     private var clipboardManager: ClipboardManager? = null
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { syncClipboard() }
 
@@ -113,6 +116,9 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         typer.capitals = false
         typer.fit = Store.touchFit
         typer.reset()
+        typedInEditor = false
+        suggestionsDismissed = false
+        chainedSuggestions = emptyList()
         letters = Store.letters || password || kind in DIGITS
     }
 
@@ -122,6 +128,8 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         talk.hold(Store.keepMic)
         if (!restarting) {
             panel = KeyboardFace.Panel.KEYS
+            suggestionsDismissed = false
+            chainedSuggestions = emptyList()
             offsets = if (Store.fitKeys) Store.touchFit.offsets() else emptyMap()    // the keys only move between two appearances
             face?.open(if (attribute.inputType and InputType.TYPE_MASK_CLASS in DIGITS) KeyLayout.Page.NUMBERS else KeyLayout.Page.LETTERS)
         }
@@ -130,8 +138,11 @@ class KeyboardService : InputMethodService(), KeyboardActions {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        val before = if (typedInEditor && !secret) field.before else null
         talk.leave()
         typer.finish()
+        if (!before.isNullOrBlank()) Store.learnBefore(before)
+        typedInEditor = false
         typer.takeFit()?.let { Store.touchFit = it }
     }
 
@@ -147,12 +158,20 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         cursor = newEnd
         // The user put the cursor somewhere else: the open syllable stays behind as it is.
         if (typer.composing && composeEnd >= 0 && (newStart != composeEnd || newEnd != composeEnd)) typer.finish()
-        if (!typer.composing) { typer.updateCapitals(); refresh() }
+        if (!typer.composing) typer.updateCapitals()
+        refresh()
+    }
+
+    private fun currentSuggestions(): List<Suggestion> {
+        if (!letters || panel != KeyboardFace.Panel.KEYS || secret || suggestionsDismissed || talk.state.phase != Talk.Phase.IDLE) return emptyList()
+        if (chainedSuggestions.isNotEmpty()) return chainedSuggestions
+        val before = field.before ?: return emptyList()
+        return Store.suggestionsFor(before)
     }
 
     private fun refresh() {
         face?.show(KeyboardFace.Look(talk.state, Store.lang, letters, typer.hangul, typer.shift, returnLabel(),
-                                     shouldOfferSwitchingToNextInputMethod(), secret, offsets, panel, Store.clips, Store.memos))
+                                     shouldOfferSwitchingToNextInputMethod(), secret, offsets, panel, Store.clips, Store.memos, currentSuggestions()))
     }
 
     // talking
@@ -203,11 +222,39 @@ class KeyboardService : InputMethodService(), KeyboardActions {
             else -> AudioManager.FX_KEYPRESS_STANDARD
         })
         when (key) {
-            is Key.Char -> if (key.c in 'a'..'z') typer.letter(key.c, at) else typer.symbol(key.c.toString())
-            is Key.Space -> typer.space()
-            is Key.Period -> typer.symbol(".")
-            is Key.Enter -> enter()
-            is Key.Delete -> typer.backspace()
+            is Key.Char -> {
+                suggestionsDismissed = false
+                chainedSuggestions = emptyList()
+                typedInEditor = true
+                if (key.c in 'a'..'z') typer.letter(key.c, at) else typer.symbol(key.c.toString())
+            }
+            is Key.Space -> {
+                val before = if (!secret) field.before else null
+                suggestionsDismissed = false
+                chainedSuggestions = emptyList()
+                typer.space()
+                if (!before.isNullOrBlank()) Store.learnBefore(before)
+                typedInEditor = false
+            }
+            is Key.Period -> {
+                suggestionsDismissed = false
+                chainedSuggestions = emptyList()
+                typedInEditor = true
+                typer.symbol(".")
+            }
+            is Key.Enter -> {
+                val before = if (typedInEditor && !secret) field.before else null
+                if (!before.isNullOrBlank()) Store.learnBefore(before)
+                typedInEditor = false
+                suggestionsDismissed = true
+                chainedSuggestions = emptyList()
+                enter()
+            }
+            is Key.Delete -> {
+                suggestionsDismissed = false
+                chainedSuggestions = emptyList()
+                typer.backspace()
+            }
             is Key.Shift -> typer.tapShift()
             is Key.Hangul -> { typer.switchLanguage(); Store.hangul = typer.hangul }
             is Key.Globe -> nextKeyboard()
@@ -288,6 +335,7 @@ class KeyboardService : InputMethodService(), KeyboardActions {
 
     override fun togglePanel(panel: KeyboardFace.Panel) {
         if (panel == KeyboardFace.Panel.CLIPBOARD) syncClipboard()
+        chainedSuggestions = emptyList()
         this.panel = if (this.panel == panel) KeyboardFace.Panel.KEYS else panel
         feel(Talk.Feel.TICK)
         refresh()
@@ -327,6 +375,46 @@ class KeyboardService : InputMethodService(), KeyboardActions {
                 .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_MEMOS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         )
+    }
+
+    override fun acceptSuggestion(s: Suggestion) {
+        feel(Talk.Feel.TICK)
+        getSystemService(AudioManager::class.java).playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD)
+        val before = field.before.orEmpty()
+        val cut = s.replaceLength.coerceAtMost(before.length)
+        val remaining = if (cut > 0) before.dropLast(cut) else before
+        val prevWord = WordMemory.previousWord(remaining)
+        val addSpace = s.prependSpace && remaining.isNotEmpty() && !remaining.last().isWhitespace()
+        val insertion = if (addSpace) " " + s.text else s.text
+        typer.finish()
+        currentInputConnection?.let { c ->
+            c.beginBatchEdit()
+            if (cut > 0) c.deleteSurroundingText(cut, 0)
+            c.commitText(insertion, 1)
+            c.endBatchEdit()
+        }
+        if (!secret) Store.learnAccepted(prevWord, s.text)
+        typedInEditor = false
+        val chained = Store.nextSuggestionsAfter(s.text)
+        chainedSuggestions = chained
+        suggestionsDismissed = chained.isEmpty()
+        typer.updateCapitals()
+        refresh()
+    }
+
+    override fun forgetSuggestion(s: Suggestion) {
+        if (s.fromMemo) return
+        feel(Talk.Feel.TICK)
+        Store.forgetWord(s.text)
+        if (chainedSuggestions.isNotEmpty()) chainedSuggestions = chainedSuggestions.filterNot { it.text == s.text }
+        refresh()
+    }
+
+    override fun dismissSuggestions() {
+        feel(Talk.Feel.TICK)
+        chainedSuggestions = emptyList()
+        suggestionsDismissed = true
+        refresh()
     }
 
     override fun nextKeyboard() {

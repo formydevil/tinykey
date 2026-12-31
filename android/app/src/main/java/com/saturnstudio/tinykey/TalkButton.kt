@@ -27,6 +27,8 @@ class TalkButton(context: Context, private val compact: Boolean = false, private
     var onRelease: (cancelled: Boolean) -> Unit = {}
     var idleTitle = "누르고 말하기"
         set(v) { if (field != v) { field = v; describe(); invalidate() } }
+    var iconOnly = false
+        set(v) { if (field != v) { field = v; invalidate() } }
     var state = Talk.State()
         set(v) {
             if (field == v) return
@@ -118,7 +120,8 @@ class TalkButton(context: Context, private val compact: Boolean = false, private
         fill.setShadowLayer(dp(if (listening) 10 + 6 * shown else 5), 0f, dp(if (listening) 0 else 2), glow)
         c.drawRoundRect(box, dp(radius), dp(radius), fill)
         when (state.phase) {
-            Talk.Phase.IDLE -> label(c, R.drawable.ic_mic, state.message.ifEmpty { idleTitle }.takeIf { compact } ?: idleTitle, Theme.INK)
+            Talk.Phase.IDLE -> if (iconOnly) iconCenter(c, R.drawable.ic_mic, Theme.INK)
+                               else label(c, R.drawable.ic_mic, state.message.ifEmpty { idleTitle }.takeIf { compact } ?: idleTitle, Theme.INK)
             Talk.Phase.STARTING -> label(c, R.drawable.ic_mic, "마이크 켜는 중", Theme.INK.alpha(0.55))
             Talk.Phase.LISTENING -> if (cancel) label(c, R.drawable.ic_close, "놓으면 취소", Color.WHITE) else waveform(c)
             Talk.Phase.PROCESSING -> { shimmer(c); label(c, 0, "받아쓰는 중…", Theme.INK) }
@@ -156,6 +159,15 @@ class TalkButton(context: Context, private val compact: Boolean = false, private
             ink.style = Paint.Style.FILL
         }
         c.drawText(s, left + size + gap, middle - (text.ascent() + text.descent()) / 2, text)
+    }
+
+    private fun iconCenter(c: Canvas, icon: Int, color: Int) {
+        val half = dp(10).toInt()
+        context.getDrawable(icon)?.mutate()?.apply {
+            setTint(color)
+            setBounds(width / 2 - half, height / 2 - half, width / 2 + half, height / 2 + half)
+            draw(c)
+        }
     }
 
     private fun waveform(c: Canvas) {

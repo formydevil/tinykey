@@ -76,7 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 
-private enum class Page { HOME, SETTINGS, PRACTICE, MEMOS }
+private enum class Page { HOME, SETTINGS, PRACTICE, MEMOS, WORDS }
 
 @Composable
 fun Home(app: AppState, openPage: String? = null, onConsumePage: () -> Unit = {}) {
@@ -97,9 +97,10 @@ fun Home(app: AppState, openPage: String? = null, onConsumePage: () -> Unit = {}
     }
 
     when (page) {
-        Page.SETTINGS -> Settings(app, practice = { page = Page.PRACTICE }, memos = { page = Page.MEMOS }) { page = Page.HOME }
+        Page.SETTINGS -> Settings(app, practice = { page = Page.PRACTICE }, memos = { page = Page.MEMOS }, words = { page = Page.WORDS }) { page = Page.HOME }
         Page.PRACTICE -> FitPractice { page = Page.HOME }
         Page.MEMOS -> MemoManager { page = Page.HOME }
+        Page.WORDS -> WordManager { page = Page.HOME }
         Page.HOME -> Box(Modifier.fillMaxSize()) {
             Box(Modifier.alpha(.8f)) { GlowBackground(6) }
             val bars = WindowInsets.systemBars.asPaddingValues()
@@ -111,7 +112,7 @@ fun Home(app: AppState, openPage: String? = null, onConsumePage: () -> Unit = {}
                 item("header") { Header { page = Page.SETTINGS } }
                 item("setup") { SetupCard(app) }
                 item("try") { TryCard(app) }
-                item("memos") { MemoEntryCard { page = Page.MEMOS } }
+                item("shortcuts") { QuickManageRow(memos = { page = Page.MEMOS }, words = { page = Page.WORDS }) }
                 if (!Store.fitOffered) item("fit") { FitCard({ Store.fitOffered = true; page = Page.PRACTICE }) { Store.fitOffered = true } }
                 item("title") {
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -217,19 +218,135 @@ private fun LanguageMenu(open: Boolean, close: () -> Unit) = DropdownMenu(open, 
 }
 
 @Composable
-private fun MemoEntryCard(open: () -> Unit) =
-    Row(
-        Modifier.fillMaxWidth().panel(20, Ink2.copy(alpha = .92f)).clickable(role = Role.Button, onClick = open).padding(16.dp),
-        Arrangement.spacedBy(12.dp),
-        Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(Mint.copy(alpha = .14f)), Alignment.Center) { Glyph(R.drawable.ic_memo, 19, tint = Mint) }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            T("자주 쓰는 메모", 16, weight = FontWeight.SemiBold)
-            T(if (Store.memos.isEmpty()) "자주 쓰는 문구를 등록해 한 번 탭으로 입력하세요" else "${Store.memos.size}개 등록됨 · 키보드에서 바로 입력", 13, color = Dim)
+private fun QuickManageRow(memos: () -> Unit, words: () -> Unit) =
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.weight(1f).panel(20, Ink2.copy(alpha = .92f)).clickable(role = Role.Button, onClick = memos).padding(15.dp),
+            Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(Mint.copy(alpha = .14f)), Alignment.Center) { Glyph(R.drawable.ic_memo, 18, tint = Mint) }
+            T("자주 쓰는 메모", 15, weight = FontWeight.SemiBold)
+            T(if (Store.memos.isEmpty()) "등록하기" else "${Store.memos.size}개 등록됨", 12, color = Dim)
         }
-        PillButton("관리", onClick = open)
+        Column(
+            Modifier.weight(1f).panel(20, Ink2.copy(alpha = .92f)).clickable(role = Role.Button, onClick = words).padding(15.dp),
+            Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(Cyan.copy(alpha = .14f)), Alignment.Center) { Glyph(R.drawable.ic_bolt, 18, tint = Cyan) }
+            T("자동완성 단어", 15, weight = FontWeight.SemiBold)
+            T(if (Store.words.isEmpty()) "일괄 등록·관리" else "${Store.words.size}개 학습됨", 12, color = Dim)
+        }
     }
+
+@Composable
+private fun WordManager(back: () -> Unit) {
+    var draft by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(notice) { if (notice != null) { delay(1800); notice = null } }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Mint,
+        unfocusedBorderColor = Line,
+        cursorColor = Mint,
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+    )
+    val sorted = remember(Store.words) { Store.words.sortedWith(compareByDescending<WordEntry> { it.count }.thenByDescending { it.lastUsed }) }
+
+    BackHandler(onBack = back)
+    Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = back), Alignment.Center) { Glyph(R.drawable.ic_back, 24, spoken = "뒤로") }
+            T("자동완성 단어", 20, Modifier.weight(1f), FontWeight.Bold)
+            if (Store.words.isNotEmpty() || Store.nextWords.isNotEmpty()) {
+                Box(
+                    Modifier.clip(CircleShape).clickable(role = Role.Button) { confirmClear = true }.padding(12.dp, 8.dp),
+                ) { T("초기화", 14, weight = FontWeight.SemiBold, color = Danger) }
+            }
+        }
+
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).panel(18).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+            T("자주 쓰는 단어 한 번에 등록", 14, weight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { T("자곡로11길\n자곡로11길 11\n줄바꿈으로 여러 단어 입력", 13, color = Dim) },
+                minLines = 3,
+                maxLines = 6,
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors,
+            )
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                T(notice ?: "등록한 단어는 앞글자만 쳐도 바로 추천돼요", 12, Modifier.weight(1f), color = if (notice != null) Mint else Dim)
+                val canAdd = draft.isNotBlank()
+                Box(
+                    Modifier.clip(CircleShape)
+                        .background(if (canAdd) Mint else Color.White.copy(alpha = .1f))
+                        .clickable(enabled = canAdd, role = Role.Button) {
+                            val added = Store.bulkAddWords(draft)
+                            if (added > 0) {
+                                draft = ""
+                                notice = "${added}개 단어를 등록했어요"
+                            }
+                        }
+                        .padding(16.dp, 9.dp),
+                ) {
+                    T("일괄 등록", 14, weight = FontWeight.SemiBold, color = if (canAdd) Ink else Dim)
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            T("학습된 단어", 13, weight = FontWeight.SemiBold, color = Dim)
+            T("${sorted.size}/${WordMemory.WORD_LIMIT}", 12, color = Dim)
+        }
+
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(20.dp, 2.dp, 20.dp, 32.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (sorted.isEmpty()) {
+                item("empty") {
+                    Column(Modifier.fillMaxWidth().panel(20, Color.Transparent).padding(vertical = 28.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                        Glyph(R.drawable.ic_bolt, 28, tint = Cyan.copy(alpha = .8f))
+                        T("아직 학습된 단어가 없어요", 15, weight = FontWeight.SemiBold)
+                        T("평소 타이핑하면 자동으로 기억하고,\n위 입력칸에서 미리 일괄 등록할 수도 있어요.", 13, color = Dim, align = TextAlign.Center)
+                    }
+                }
+            }
+            items(sorted, key = { it.text }) { entry ->
+                Row(
+                    Modifier.fillMaxWidth().panel(14, Ink2.copy(alpha = .92f)).padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+                    Arrangement.spacedBy(8.dp),
+                    Alignment.CenterVertically,
+                ) {
+                    T(entry.text, 15, Modifier.weight(1f), lines = 2)
+                    T("${entry.count}회", 12, color = Dim)
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).clickable(role = Role.Button) { Store.forgetWord(entry.text) },
+                        Alignment.Center,
+                    ) { Glyph(R.drawable.ic_delete, 18, tint = Danger, spoken = "삭제") }
+                }
+            }
+            item("note") {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    Glyph(R.drawable.ic_lock, 13, tint = Color.White.copy(alpha = .4f))
+                    T("키보드 추천 바에서 단어를 꾹 눌러도 바로 지울 수 있어요", 12, weight = FontWeight.Medium, color = Color.White.copy(alpha = .4f))
+                }
+            }
+        }
+    }
+
+    if (confirmClear) AlertDialog(
+        { confirmClear = false },
+        confirmButton = { TextButton({ Store.clearWords(); confirmClear = false }) { T("초기화", 15, weight = FontWeight.SemiBold, color = Danger) } },
+        dismissButton = { TextButton({ confirmClear = false }) { T("취소", 15) } },
+        title = { T("학습된 단어를 모두 지울까요?", 18, weight = FontWeight.SemiBold) },
+        text = { T("자동 학습된 단어와 다음 단어 예측만 초기화되며, 자주 쓰는 메모와 손 맞춤 설정은 유지돼요.", 14, color = Dim) },
+    )
+}
 
 @Composable
 private fun MemoManager(back: () -> Unit) {
@@ -429,7 +546,7 @@ private fun Context.open(intent: Intent) {
 private const val SOURCE = "https://github.com/shaircast/tinykey"
 
 @Composable
-private fun Settings(app: AppState, practice: () -> Unit, memos: () -> Unit, back: () -> Unit) {
+private fun Settings(app: AppState, practice: () -> Unit, memos: () -> Unit, words: () -> Unit, back: () -> Unit) {
     val context = LocalContext.current
     var license by remember { mutableStateOf<Pair<String, String>?>(null) }      // title, file
     var confirm by remember { mutableStateOf(false) }
@@ -453,8 +570,10 @@ private fun Settings(app: AppState, practice: () -> Unit, memos: () -> Unit, bac
             Toggle("받아쓰기 기록 저장", Store.saveHistory) { Store.saveHistory = it }
             Item("기록 모두 지우기", color = Danger, enabled = Store.history.isNotEmpty()) { confirm = true }
         }
-        Section("글자 자판", "다시 맞출 때마다 다른 문장이 나와요. 평소에 칠 때도 조금씩 배워요. 키마다 누른 자리의 평균만 이 휴대폰에 저장하고, 무엇을 썼는지는 저장하지 않아요.") {
+        Section("글자 자판", "다시 맞출 때마다 다른 문장이 나와요. 평소에 칠 때도 조금씩 배워요. 자동완성 학습 단어는 이 휴대폰에만 저장되고 비밀번호 칸에서는 학습하지 않아요.") {
             Item("자주 쓰는 메모 관리", value = "${Store.memos.size}개", color = Mint, onClick = memos)
+            Toggle("자동완성 단어 학습", Store.learnWords) { Store.learnWords = it }
+            Item("자동완성 단어 관리", value = "${Store.words.size}개", color = Mint, onClick = words)
             Toggle("키를 내 손에 맞추기", Store.fitKeys) { Store.fitKeys = it }
             Item("손에 다시 맞추기", color = Mint, onClick = practice)
             Item("원래 모양으로 되돌리기", color = Danger, enabled = Store.touchFit.taps > 0) { Store.touchFit = TouchFit() }
