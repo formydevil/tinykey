@@ -224,7 +224,9 @@ object WordMemory {
         val parts = phrase.split(' ').map(::cleanToken).filter { it.isNotEmpty() }
         if (parts.size >= 2) {
             for (i in parts.indices) {
-                if (parts[i].length >= 2) cur = upsertWord(cur, parts[i], boost = 1, now = now)
+                if (parts[i].length >= 2 && cur.words.none { it.text == parts[i] }) {
+                    cur = upsertWord(cur, parts[i], boost = 1, now = now)
+                }
                 if (i > 0 && parts[i - 1].length >= 2) cur = recordNext(cur, parts[i - 1], parts[i], boost = boost, now = now)
             }
         }

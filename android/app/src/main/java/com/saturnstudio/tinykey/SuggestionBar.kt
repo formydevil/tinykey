@@ -14,6 +14,7 @@ import android.widget.TextView
 
 /**
  * Naver-style horizontal suggestion strip shown in the top bar while typing.
+ * Each candidate keeps its natural width (no cramped 1/3 truncation) and scrolls smoothly horizontally.
  * Tap to accept; long-press a learned suggestion to forget it.
  */
 @SuppressLint("ViewConstructor")
@@ -28,7 +29,7 @@ class SuggestionBar(context: Context, private val palette: Palette) : Horizontal
         gravity = Gravity.CENTER_VERTICAL
         showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
         dividerDrawable = GradientDrawable().apply {
-            setColor(palette.label.alpha(0.16))
+            setColor(palette.label.alpha(0.18))
             setSize(px(1), px(18))
         }
         dividerPadding = px(8)
@@ -36,7 +37,12 @@ class SuggestionBar(context: Context, private val palette: Palette) : Horizontal
 
     init {
         isHorizontalScrollBarEnabled = false
+        isHorizontalFadingEdgeEnabled = true
+        setFadingEdgeLength(px(18))
         isFillViewport = true
+        clipChildren = true
+        clipToPadding = true
+        clipToOutline = true
         overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
         background = GradientDrawable().apply {
             setColor(palette.special)
@@ -50,17 +56,18 @@ class SuggestionBar(context: Context, private val palette: Palette) : Horizontal
         shown = items
         row.removeAllViews()
         scrollTo(0, 0)
-        val fillEqually = items.size <= 3
+        val single = items.size == 1
         items.forEachIndexed { index, item ->
             val chip = TextView(context).apply {
                 text = item.text
-                textSize = 15f
+                textSize = 14f
                 typeface = if (index == 0) SEMIBOLD else Typeface.DEFAULT
                 setTextColor(palette.label)
                 gravity = Gravity.CENTER
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(px(14), 0, px(14), 0)
+                if (!single) maxWidth = px(220)
+                setPadding(px(13), 0, px(13), 0)
                 background = chipBackground()
                 isClickable = true
                 isLongClickable = !item.fromMemo
@@ -70,10 +77,10 @@ class SuggestionBar(context: Context, private val palette: Palette) : Horizontal
                     if (item.fromMemo) false else { onForget(item); true }
                 }
             }
-            val lp = if (fillEqually) {
+            val lp = if (single) {
                 LinearLayout.LayoutParams(0, MATCH, 1f)
             } else {
-                LinearLayout.LayoutParams(WRAP, MATCH).apply { minimumWidth = px(72) }
+                LinearLayout.LayoutParams(WRAP, MATCH).apply { minimumWidth = px(64) }
             }
             row.addView(chip, lp)
         }
