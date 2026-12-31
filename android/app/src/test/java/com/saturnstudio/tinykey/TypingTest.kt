@@ -44,18 +44,23 @@ class TypingTest {
     @Test fun looseJamo() = assertEquals("ㅋㅋ큐ㅠ ㅋㅋㅋ", typed("zzzbb zzz"))
     @Test fun backspaceTakesOneJamo() = assertEquals("가", typed("rksk<<"))
     @Test fun backspaceTakesApartTheOpenSyllable() = assertEquals("", typed("rkq<<<"))
-    @Test fun backspaceDecomposesCommittedSyllablesByJamo() {
-        assertEquals("한그", typed("gksrmf <<"))
-        assertEquals("한", typed("<<"))
+    @Test fun backspaceDecomposesBeforeSpaceAndDeletesWholeSyllableAfterSpace() {
+        // Inside current word (no space yet): decomposes syllable by syllable into jamo
+        assertEquals("한그", typed("gksrmf<"))
+        assertEquals("한ㄱ", typed("<"))
+        assertEquals("한", typed("<"))
         assertEquals("하", typed("<"))
         assertEquals("ㅎ", typed("<"))
         assertEquals("", typed("<"))
+
+        // After a space: the word before the space deletes whole syllables at once
+        assertEquals("한", typed("gksrmf <<"))
+        assertEquals("", typed("<"))
     }
 
-    @Test fun backspaceResumesComposingOnCommittedSyllable() {
+    @Test fun backspaceResumesComposingWithinCurrentWord() {
         assertEquals("안념", typed("dkssud<a"))
-        assertEquals("달", typed(" ekfr <<").substringAfterLast(' '))
-        assertEquals("닭", typed("r").substringAfterLast(' '))
+        assertEquals("악", typed("<<<<r"))
     }
 
     @Test fun everyHangulSyllableSplitsSafelyOnBackspace() {

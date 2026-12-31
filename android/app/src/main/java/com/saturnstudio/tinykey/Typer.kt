@@ -49,6 +49,7 @@ class Typer(private val target: TypingTarget, private val now: () -> Long = { Sy
 
     private var jamo = listOf<Char>()    // the syllable being composed
     private var composed = ""            // ... as it stands in the text
+    private var wordChars = 0            // committed syllables in the current word (before space/break)
     private var editedAt = LONG_AGO
     private var spaceAt = LONG_AGO
     private var shiftAt = LONG_AGO
@@ -113,9 +114,10 @@ class Typer(private val target: TypingTarget, private val now: () -> Long = { Sy
         if (jamo.isNotEmpty()) {
             write(jamo.dropLast(1))
         } else {
-            val last = if (target.hasSelection) null else target.before?.lastOrNull()
+            val last = if (wordChars > 0 && !target.hasSelection) target.before?.lastOrNull() else null
             val parts = if (last != null) Hangul.splitSyllable(last) else emptyList()
             if (parts.size > 1) {
+                wordChars--
                 val next = parts.dropLast(1)
                 val open = Hangul.syllables(next).single().text.toString()
                 target.replaceLastComposing(open)
@@ -123,6 +125,7 @@ class Typer(private val target: TypingTarget, private val now: () -> Long = { Sy
                 composed = open
                 editedAt = now()
             } else {
+                wordChars = 0
                 target.deleteBackward()
                 editedAt = now()
             }
@@ -178,11 +181,13 @@ class Typer(private val target: TypingTarget, private val now: () -> Long = { Sy
     fun finish() {
         if (jamo.isNotEmpty()) target.finishComposing()
         forgetSyllable()
+        wordChars = 0
     }
 
     /** The field changed, or the keyboard went away. */
     fun reset() {
         forgetSyllable()
+        wordChars = 0
         lastTap = null
         regretted = null
         shift = Shift.OFF
@@ -209,8 +214,10 @@ class Typer(private val target: TypingTarget, private val now: () -> Long = { Sy
 
     private fun write(next: List<Char>) {
         val parts = Hangul.syllables(next)
+        val done = parts.dropLast(1).joinToString("") { it.text.toString() }
         val open = parts.lastOrNull()?.text?.toString() ?: ""
-        target.compose(parts.dropLast(1).joinToString("") { it.text.toString() }, open)
+        target.compose(done, open)
+        wordChars += done.length
         jamo = next.takeLast(parts.lastOrNull()?.count ?: 0)
         composed = open
         editedAt = now()

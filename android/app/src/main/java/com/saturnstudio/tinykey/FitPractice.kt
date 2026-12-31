@@ -55,10 +55,8 @@ fun FitPractice(onboarding: Boolean = false, leave: () -> Unit) {
     var finished by remember { mutableStateOf(false) }
     val current = lines[line]
 
-    fun feel(kind: Int) = view.performHapticFeedback(kind)
     fun tapped(key: Char, at: Pt) {
         fit = fit.with(key, at, 2.0)
-        feel(HapticFeedbackConstants.KEYBOARD_TAP)
         if (done + 1 < current.keys.size) { done += 1; return }
         if (line + 1 < lines.size) { line += 1; done = 0; return }
         finished = true
@@ -96,7 +94,7 @@ fun FitPractice(onboarding: Boolean = false, leave: () -> Unit) {
                     board.look = LetterBoard.Look(hangul = current.hangul, target = if (finished) null else current.keys[done].key)
                     board.fit(if (finished) fit.offsets() else emptyMap())
                     board.onKey = { key, at ->
-                        if (!finished) { if (key is Key.Char && at != null) tapped(key.c, at) else feel(HapticFeedbackConstants.VIRTUAL_KEY) }
+                        if (!finished && key is Key.Char && at != null) tapped(key.c, at)
                     }
                 }
             }

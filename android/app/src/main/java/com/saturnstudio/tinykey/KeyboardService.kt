@@ -219,7 +219,6 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     // typing
 
     override fun key(key: Key, at: Pt?) {
-        feel(Talk.Feel.TICK)
         getSystemService(AudioManager::class.java).playSoundEffect(when (key) {      // if the user has touch sounds on
             is Key.Delete -> AudioManager.FX_KEYPRESS_DELETE
             is Key.Enter -> AudioManager.FX_KEYPRESS_RETURN
@@ -269,13 +268,11 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     }
 
     override fun lockShift() {
-        feel(Talk.Feel.TICK)
         typer.lockShift()
         refresh()
     }
 
     override fun deleteRepeat(word: Boolean) {
-        feel(Talk.Feel.TICK)
         getSystemService(AudioManager::class.java).playSoundEffect(AudioManager.FX_KEYPRESS_DELETE)
         suggestionsDismissed = false
         chainedSuggestions = emptyList()
@@ -319,14 +316,12 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         cursor += to
         anchor = cursor
         c.setSelection(cursor, cursor)
-        face?.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
     }
 
     // the other keys
 
     override fun nextLanguage() {
         Store.lang = Store.lang.next
-        feel(Talk.Feel.TICK)
         refresh()
     }
 
@@ -334,7 +329,6 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         letters = on
         Store.letters = on
         if (!on) panel = KeyboardFace.Panel.KEYS
-        feel(Talk.Feel.TICK)
         refresh()
     }
 
@@ -351,12 +345,10 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         if (panel == KeyboardFace.Panel.CLIPBOARD) syncClipboard()
         chainedSuggestions = emptyList()
         this.panel = if (this.panel == panel) KeyboardFace.Panel.KEYS else panel
-        feel(Talk.Feel.TICK)
         refresh()
     }
 
     override fun pasteText(text: String) {
-        feel(Talk.Feel.TICK)
         getSystemService(AudioManager::class.java).playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD)
         typer.finish()
         field.insert(text)
@@ -365,25 +357,21 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     }
 
     override fun saveClipAsMemo(item: ClipItem) {
-        feel(Talk.Feel.TICK)
         Store.addMemo(item.text)
         refresh()
     }
 
     override fun deleteClip(item: ClipItem) {
-        feel(Talk.Feel.TICK)
         Store.deleteClip(item.id)
         refresh()
     }
 
     override fun clearClips() {
-        feel(Talk.Feel.TICK)
         Store.clearClips()
         refresh()
     }
 
     override fun openMemoManager() {
-        feel(Talk.Feel.TICK)
         startActivity(
             Intent(this, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_MEMOS)
@@ -392,7 +380,6 @@ class KeyboardService : InputMethodService(), KeyboardActions {
     }
 
     override fun acceptSuggestion(s: Suggestion) {
-        feel(Talk.Feel.TICK)
         getSystemService(AudioManager::class.java).playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD)
         val before = field.before.orEmpty()
         val cut = s.replaceLength.coerceAtMost(before.length)
@@ -418,21 +405,18 @@ class KeyboardService : InputMethodService(), KeyboardActions {
 
     override fun forgetSuggestion(s: Suggestion) {
         if (s.fromMemo) return
-        feel(Talk.Feel.TICK)
         Store.forgetWord(s.text)
         if (chainedSuggestions.isNotEmpty()) chainedSuggestions = chainedSuggestions.filterNot { it.text == s.text }
         refresh()
     }
 
     override fun dismissSuggestions() {
-        feel(Talk.Feel.TICK)
         chainedSuggestions = emptyList()
         suggestionsDismissed = true
         refresh()
     }
 
     override fun nextKeyboard() {
-        feel(Talk.Feel.TICK)
         if (!switchToNextInputMethod(false)) chooseKeyboard()
     }
 
