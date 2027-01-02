@@ -352,6 +352,9 @@ class KeyboardService : InputMethodService(), KeyboardActions {
         getSystemService(AudioManager::class.java).playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD)
         typer.finish()
         field.insert(text)
+        panel = KeyboardFace.Panel.KEYS
+        suggestionsDismissed = true
+        chainedSuggestions = emptyList()
         typer.updateCapitals()
         refresh()
     }
